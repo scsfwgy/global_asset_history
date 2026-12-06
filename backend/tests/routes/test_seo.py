@@ -21,6 +21,8 @@ from service.price_change.common import PriceSeries
 import app as app_module
 
 from app import (
+    ASSET_PATHS,
+    ASSETS_LASTMOD,
     ETF_MARKET_LASTMOD,
     FRONTEND_DIR,
     INDEX_LASTMOD,
@@ -104,9 +106,9 @@ class TestSitemap:
         assert len(locs) == len(set(locs)), "duplicate loc in sitemap"
 
     def test_url_count_matches_pages_times_languages(self, client):
-        # Top-level pages, indexable tools, articles and intent landing pages.
+        # Top-level pages, indexable tools, articles, intent landing pages, and core asset pages.
         urls = _sitemap_urls(client)
-        expected = (2 + len(INDEXABLE_TOOL_PATHS) + len(KNOWLEDGE_ARTICLES)) * 3
+        expected = (2 + len(INDEXABLE_TOOL_PATHS) + len(KNOWLEDGE_ARTICLES) + len(ASSET_PATHS)) * 3
         assert len(urls) == expected
 
     def test_lastmod_uses_fixed_constants(self, client):
@@ -115,6 +117,7 @@ class TestSitemap:
             INDEX_LASTMOD,
             ETF_MARKET_LASTMOD,
             TOOLS_LASTMOD,
+            ASSETS_LASTMOD,
             *(m.get("updated") for m in KNOWLEDGE_ARTICLES.values()),
         }
         for u in _sitemap_urls(client):
@@ -125,7 +128,7 @@ class TestSitemap:
     def test_home_lastmod_matches_index_constant(self, client):
         for u in _sitemap_urls(client):
             loc = u.findtext(f"{SITEMAP_NS}loc")
-            if loc.endswith(("/zh/", "/zh-TW/", "/en/", "/heatmap")):
+            if loc.endswith(("/zh/", "/zh-TW/", "/en/")):
                 assert u.findtext(f"{SITEMAP_NS}lastmod") == INDEX_LASTMOD
 
     def test_each_url_has_full_hreflang_set(self, client):
@@ -400,22 +403,31 @@ class TestHtmlMeta:
         assert "margin-left: 0 !important" in css
 
     def test_noindex_route_has_matching_header_meta_and_self_canonical(self, client):
-        resp = client.get("/zh/download")
+        resp = client.get("/zh/wishes")
         html = resp.get_data(as_text=True)
         assert resp.headers["X-Robots-Tag"] == "noindex,follow"
         assert 'name="robots" content="noindex,follow"' in html
-        assert '<link rel="canonical" href="https://test.local/zh/download"' in html
-        assert '>数据下载</h1>' in html
+        assert '<link rel="canonical" href="https://test.local/zh/wishes"' in html
+        assert '>心愿墙</h1>' in html
 
     def test_heatmap_is_indexable_and_listed_in_sitemap(self, client):
-        response = client.get("/zh/heatmap")
-        html = response.get_data(as_text=True)
-        assert response.headers["X-Robots-Tag"] == "index,follow"
-        assert 'data-route-focused="true"' in html
-        assert "dataset.routeFocused === 'true'" in html
+        home = client.get("/zh/")
+        assert home.headers["X-Robots-Tag"] == "index,follow"
+        home_html = home.get_data(as_text=True)
+        assert 'data-route-focused="true"' in home_html
+        router_js = client.get("/js/page-router.js").get_data(as_text=True)
+        assert "dataset.routeFocused === 'true'" in router_js
+
+        heatmap = client.get("/zh/heatmap")
+        heatmap_html = heatmap.get_data(as_text=True)
+        assert heatmap.headers["X-Robots-Tag"] == "noindex,follow"
+        assert 'name="robots" content="noindex,follow"' in heatmap_html
+        assert '<link rel="canonical" href="https://test.local/zh/"' in heatmap_html
+
         locs = [url.findtext(f"{SITEMAP_NS}loc") for url in _sitemap_urls(client)]
-        assert f"{SITE_URL}/zh/heatmap" in locs
-        assert f"{SITE_URL}/en/heatmap" in locs
+        assert f"{SITE_URL}/zh/" in locs
+        assert f"{SITE_URL}/en/" in locs
+        assert f"{SITE_URL}/zh/heatmap" not in locs
 
     def test_affiliate_links_keep_machine_relationship_labels(self, client):
         html = client.get("/zh/knowledge/how-to-buy-us-stocks").get_data(as_text=True)
@@ -767,7 +779,7 @@ class TestHtmlMeta:
             'data-i18n-attr="aria-label|detail.fundamentalsHistoryAria"'
             in html
         )
-        assert TOOLS_LASTMOD == "2026-11-25"
+        assert TOOLS_LASTMOD == "2026-12-06"
 
         zh_locale = client.get("/locales/zh-CN.json").get_json()["detail"]
         en_locale = client.get("/locales/en.json").get_json()["detail"]

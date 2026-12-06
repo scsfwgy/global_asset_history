@@ -180,7 +180,9 @@ class TestVisitorStatsPages:
         for path in ("/zh/yearly", "/en/yearly"):
             html = client.get(path).get_data(as_text=True)
             assert "/js/visitor-stats.js?v=" in html
-            assert "gahRecordVisit" in html
+            assert "/js/page-init.js?v=" in html
+        page_init = client.get("/js/page-init.js").get_data(as_text=True)
+        assert "gahRecordVisit" in page_init
 
     def test_etf_page_loads_visitor_stats(self, client):
         html = client.get("/zh/etf-market").get_data(as_text=True)

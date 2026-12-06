@@ -210,6 +210,52 @@
     </div>
 </main>
 
+<footer class="site-footer">
+    <div class="site-footer-grid">
+        <div class="site-footer-col">
+            <h2 data-i18n="footer.toolsTitle">核心工具</h2>
+            <div class="site-footer-links">
+                <a href="__LANG_PREFIX__/" data-i18n="tab.heatmap">热力图</a>
+                <a href="__LANG_PREFIX__/yearly" data-i18n="tab.yearlyReturns">历年涨跌幅</a>
+                <a href="__LANG_PREFIX__/backtest" data-i18n="tab.backtest">回测</a>
+                <a href="__LANG_PREFIX__/tools/qqq-return-calculator" data-i18n="footer.qqqCalc">QQQ 收益计算器</a>
+                <a href="__LANG_PREFIX__/qdii-funds" data-i18n="footer.qdiiFunds">场外 QDII 基金追踪</a>
+                <a href="__LANG_PREFIX__/vix" data-i18n="footer.vixIndex">美股恐慌指数 VIX/VXN</a>
+            </div>
+        </div>
+        <div class="site-footer-col">
+            <h2 data-i18n="footer.researchTitle">研究与科普</h2>
+            <div class="site-footer-links">
+                <a href="__LANG_PREFIX__/knowledge/nasdaq-etf-guide" data-i18n="footer.nasdaqGuide">纳指 ETF 指南</a>
+                <a href="__LANG_PREFIX__/knowledge/core-etf-guide" data-i18n="knowledge.etfIntro">核心美股ETF</a>
+                <a href="__LANG_PREFIX__/knowledge/china-sp-500-equivalent" data-i18n="footer.chinaSp500">中国版标普500对比</a>
+                <a href="__LANG_PREFIX__/knowledge/financial-terms" data-i18n="footer.glossary">金融术语表</a>
+            </div>
+        </div>
+        <div class="site-footer-col">
+            <h2 data-i18n="footer.assetsTitle">核心标的库</h2>
+            <div class="site-footer-links">
+                <a href="__LANG_PREFIX__/assets" data-i18n="footer.allAssets">全部 24 个核心标的</a>
+                <a href="__LANG_PREFIX__/assets/513100">513100</a>
+                <a href="__LANG_PREFIX__/assets/513300">513300</a>
+                <a href="__LANG_PREFIX__/assets/513500">513500</a>
+                <a href="__LANG_PREFIX__/assets/QQQ">QQQ</a>
+                <a href="__LANG_PREFIX__/assets/SPY">SPY</a>
+            </div>
+        </div>
+        <div class="site-footer-col">
+            <h2 data-i18n="footer.dataTitle">开放数据与机器发现</h2>
+            <div class="site-footer-links">
+                <a href="/datasets/cn-us-etf-fees.csv">ETF Fees CSV</a>
+                <a href="/datasets/index.json" data-i18n="footer.datasetsJson">数据集目录 (JSON)</a>
+                <a href="/llms.txt">llms.txt</a>
+                <a href="/sitemap.xml">Sitemap</a>
+            </div>
+        </div>
+    </div>
+    <p class="site-footer-note" data-i18n="footer.disclaimer">本站内容仅用于数据统计与投资科普参考，不构成任何个性化投资建议。</p>
+</footer>
+
 <script src="/js/i18n.js"></script>
 <script src="/js/site-settings.js"></script>
 <script src="/js/api.js"></script>
@@ -247,14 +293,15 @@ window.gahRecordVisit("etf")
         if (!baseUrl) return;
         window.__GAH_SITE_BASE_URL__ = baseUrl;
         var lang = (typeof __lang === 'function') ? __lang() : 'zh-CN';
-        var prefix = lang === 'en' ? '/en' : '/zh';
+        var prefix = lang === 'en' ? '/en' : (lang === 'zh-TW' ? '/zh-TW' : '/zh');
         var pageUrl = baseUrl + prefix + '/etf-market';
-        var imageUrl = baseUrl + '/doc/screenshot/yearly-chart.png';
+        var imageUrl = baseUrl + '/doc/screenshot/monthly-breakdown.png';
         var canonical = document.querySelector('link[rel="canonical"]');
         if (canonical) canonical.href = pageUrl;
         document.querySelectorAll('link[rel="alternate"][hreflang]').forEach(function(link) {
             var hl = link.getAttribute('hreflang');
             if (hl === 'zh-CN') link.href = baseUrl + '/zh/etf-market';
+            else if (hl === 'zh-TW') link.href = baseUrl + '/zh-TW/etf-market';
             else if (hl === 'en') link.href = baseUrl + '/en/etf-market';
             else if (hl === 'x-default') link.href = baseUrl + '/zh/etf-market';
         });

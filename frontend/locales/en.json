@@ -1206,5 +1206,29 @@
     "statsDown": "down",
     "statsAvg": "Avg",
     "statsWeighted": "Weighted Avg"
+  },
+  "footer": {
+    "toolsTitle": "Tools & Trackers",
+    "etfMarket": "China ETF Market & Fees",
+    "qqqCalc": "QQQ Return Calculator",
+    "crashStats": "Crash Stats",
+    "vixIndex": "VIX / VXN Fear Index",
+    "exchangeLoss": "Exchange Rate Loss",
+    "qdiiFunds": "QDII Funds Tracker",
+    "dataDownload": "Historical Data Download",
+    "researchTitle": "Research & Guides",
+    "vixStudy": "VIX & VXN Study",
+    "spyVolatility": "SPY Volatility History",
+    "chinaSp500": "China S&P 500 Guide",
+    "nasdaqGuide": "Nasdaq ETF Guide",
+    "qqqmHoldings": "QQQM Holdings",
+    "dramHoldings": "DRAM Holdings",
+    "tqqqCsv": "TQQQ Historical CSV",
+    "glossary": "Financial Glossary",
+    "assetsTitle": "Core Assets",
+    "allAssets": "All 24 Core Assets",
+    "dataTitle": "Open Data & AI",
+    "datasetsJson": "Datasets Index (JSON)",
+    "disclaimer": "Educational market data analysis only; not individualized investment advice."
   }
 }

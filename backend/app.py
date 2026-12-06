@@ -28,8 +28,28 @@ from service.tools24_release import set_release as set_tools24_release
 from service.price_change.config import get_site_base_url
 from service.price_change import cache_store, diagnostics
 from service.price_change.price_change_service import _fetch_daily_series_cached
-from seo_data import QQQM_TOP_HOLDINGS
-from seo_rendering import prune_route_document
+from seo_data import (
+    ARTICLE_FAQS,
+    FINANCIAL_GLOSSARY_TERMS,
+    QQQM_TOP_HOLDINGS,
+    SPY_EXTREME_DAYS,
+    SPY_MAJOR_DRAWDOWNS,
+    VIX_VXN_THRESHOLD_STATS,
+    build_etf_market_ssr_rows,
+    build_qdii_ssr_rows,
+    build_qqq_calculator_context_html,
+    iter_etf_fee_csv_rows,
+    iter_qdii_csv_rows,
+)
+from seo_rendering import localize_html_document, prune_route_document
+from seo_markdown import render_article_markdown
+from seo_assets import (
+    CORE_SEO_ASSETS,
+    get_seo_asset,
+    load_cached_asset_metrics,
+    render_asset_detail_html,
+    render_assets_index_html,
+)
 
 from routes.site_config import site_config_bp
 
@@ -97,14 +117,17 @@ KNOWLEDGE_ARTICLES = {
         "updated": "2026-08-11",
         "title": {
             "zh-CN": "如何用稳定币购买美股和ETF - GlobalAssetHistory",
+            "zh-TW": "如何用穩定幣購買美股和ETF - GlobalAssetHistory",
             "en": "How to Buy US Stocks and ETFs with Stablecoins — GlobalAssetHistory",
         },
         "description": {
             "zh-CN": "了解通过 BIT、币安和 Bitget 等平台用 USDT、USDC 参与美股和 ETF 的方式、产品结构、适合人群与风险提示。",
+            "zh-TW": "瞭解透過 BIT、幣安和 Bitget 等平臺用 USDT、USDC 參與美股和 ETF 的方式、產品結構、適合人群與風險提示。",
             "en": "A practical guide to buying US stocks and ETFs with USDT or USDC through crypto platforms, including product structure, suitability, and risks.",
         },
         "keywords": {
             "zh-CN": "稳定币买美股,USDT买美股,USDC买美股,币安美股,Bitget Stocks,BIT美股,代币化股票,rToken,美股ETF",
+            "zh-TW": "穩定幣買美股,USDT買美股,USDC買美股,幣安美股,Bitget Stocks,BIT美股,代幣化股票,rToken,美股ETF",
             "en": "buy US stocks with stablecoins,USDT US stocks,USDC ETFs,Binance stocks,Bitget Stocks,BIT stocks,tokenized stocks,rToken,US ETFs",
         },
     },
@@ -116,14 +139,17 @@ KNOWLEDGE_ARTICLES = {
         "updated": "2026-08-11",
         "title": {
             "zh-CN": "何为价值投资 - GlobalAssetHistory",
+            "zh-TW": "何為價值投資 - GlobalAssetHistory",
             "en": "What Is Value Investing — GlobalAssetHistory",
         },
         "description": {
             "zh-CN": "用科普方式理解价值投资：投资和交易的区别、好投资品的特征、长期持有的前提、回撤修复和普通投资者如何建立投资系统。",
+            "zh-TW": "用科普方式理解價值投資：投資和交易的區別、好投資品的特徵、長期持有的前提、回撤修復和普通投資者如何建立投資系統。",
             "en": "A plain-language guide to value investing: investing vs trading, durable asset traits, long-term holding, drawdown recovery, and building an investing system.",
         },
         "keywords": {
             "zh-CN": "价值投资,长期投资,投资和交易,好公司,安全边际,投资体系,回撤修复,普通投资者",
+            "zh-TW": "價值投資,長期投資,投資和交易,好公司,安全邊際,投資體系,回撤修復,普通投資者",
             "en": "value investing,long-term investing,investing vs trading,quality business,margin of safety,drawdown recovery,investment system",
         },
     },
@@ -135,14 +161,17 @@ KNOWLEDGE_ARTICLES = {
         "updated": "2026-08-11",
         "title": {
             "zh-CN": "核心美股ETF指南：SPY、VOO、QQQ、SMH、DRAM、EWY - GlobalAssetHistory",
+            "zh-TW": "核心美股ETF指南：SPY、VOO、QQQ、SMH、DRAM、EWY - GlobalAssetHistory",
             "en": "Core US ETF Guide: SPY, VOO, QQQ, SMH, DRAM, EWY — GlobalAssetHistory",
         },
         "description": {
             "zh-CN": "对比核心美股 ETF、科技与半导体 ETF、DRAM 与 EWY 的历史表现、持仓特征、热门原因和主要风险。",
+            "zh-TW": "對比核心美股 ETF、科技與半導體 ETF、DRAM 與 EWY 的歷史表現、持倉特徵、熱門原因和主要風險。",
             "en": "Compare core US ETFs, technology and semiconductor ETFs, plus DRAM and EWY by performance, holdings, investment use case, and key risks.",
         },
         "keywords": {
             "zh-CN": "核心ETF,美股ETF,SPY,VOO,QQQ,QQQM,VGT,XLK,SMH,SOXX,DRAM,EWY,ETF持仓,ETF配置",
+            "zh-TW": "核心ETF,美股ETF,SPY,VOO,QQQ,QQQM,VGT,XLK,SMH,SOXX,DRAM,EWY,ETF持倉,ETF配置",
             "en": "core ETFs,US ETFs,SPY,VOO,QQQ,QQQM,VGT,XLK,SMH,SOXX,DRAM,EWY,ETF holdings,ETF allocation",
         },
     },
@@ -154,14 +183,17 @@ KNOWLEDGE_ARTICLES = {
         "updated": "2026-08-11",
         "title": {
             "zh-CN": "纳指ETF指南：QQQ、QQQM、IQQ、QNDX与衍生产品 - GlobalAssetHistory",
+            "zh-TW": "納指ETF指南：QQQ、QQQM、IQQ、QNDX與衍生產品 - GlobalAssetHistory",
             "en": "Nasdaq ETF Guide: QQQ, QQQM, IQQ, QNDX and Variants — GlobalAssetHistory",
         },
         "description": {
             "zh-CN": "对比 QQQ、QQQM、IQQ、QNDX 的价格、发行商、费率、规模、优缺点，并介绍 ONEQ、QQEW、QQQJ、TQQQ、QLD、QYLD 等纳指衍生 ETF。",
+            "zh-TW": "對比 QQQ、QQQM、IQQ、QNDX 的價格、發行商、費率、規模、優缺點，並介紹 ONEQ、QQEW、QQQJ、TQQQ、QLD、QYLD 等納指衍生 ETF。",
             "en": "Compare QQQ, QQQM, IQQ, and QNDX by price, issuer, fees, size, strengths, and drawbacks, then understand ONEQ, QQEW, QQQJ, TQQQ, QLD, and QYLD.",
         },
         "keywords": {
             "zh-CN": "纳指ETF,QQQ,QQQM,IQQ,QNDX,ONEQ,QQEW,QQQJ,TQQQ,QLD,SQQQ,QYLD,纳斯达克100ETF",
+            "zh-TW": "納指ETF,QQQ,QQQM,IQQ,QNDX,ONEQ,QQEW,QQQJ,TQQQ,QLD,SQQQ,QYLD,納斯達克100ETF",
             "en": "Nasdaq ETFs,QQQ,QQQM,IQQ,QNDX,ONEQ,QQEW,QQQJ,TQQQ,QLD,SQQQ,QYLD,Nasdaq-100 ETF",
         },
     },
@@ -173,14 +205,17 @@ KNOWLEDGE_ARTICLES = {
         "updated": "2026-08-11",
         "title": {
             "zh-CN": "美股数据魔咒统计：世界杯、选举、总统周期和奥运会 - GlobalAssetHistory",
+            "zh-TW": "美股資料魔咒統計：世界盃、選舉、總統週期和奧運會 - GlobalAssetHistory",
             "en": "Market Data Myths: World Cup, Elections, Presidential Cycle, Olympics — GlobalAssetHistory",
         },
         "description": {
             "zh-CN": "用历史数据检验世界杯、美国中期选举、总统四年周期、奥运会等市场魔咒，区分统计现象与交易信号。",
+            "zh-TW": "用歷史資料檢驗世界盃、美國中期選舉、總統四年週期、奧運會等市場魔咒，區分統計現象與交易訊號。",
             "en": "Use historical market data to test popular market myths around the World Cup, US elections, presidential cycles, and the Olympics.",
         },
         "keywords": {
             "zh-CN": "美股数据魔咒,世界杯魔咒,中期选举行情,总统周期,奥运会行情,历史统计,S&P 500",
+            "zh-TW": "美股資料魔咒,世界盃魔咒,中期選舉行情,總統週期,奧運會行情,歷史統計,S&P 500",
             "en": "market data myths,World Cup stock market,midterm elections market,presidential cycle,Olympics market,S&P 500 history",
         },
     },
@@ -190,17 +225,20 @@ KNOWLEDGE_ARTICLES = {
         "section": "US Fear Index",
         "en_indexable": True,
         "published": "2026-08-02",
-        "updated": "2026-08-11",
+        "updated": "2026-12-06",
         "title": {
             "zh-CN": "VIX和VXN高位适合买入SPY与QQQ吗？历史相关性研究 - GlobalAssetHistory",
+            "zh-TW": "VIX和VXN高位適合買入SPY與QQQ嗎？歷史相關性研究 - GlobalAssetHistory",
             "en": "Do High VIX and VXN Levels Signal a Time to Buy SPY and QQQ? — GlobalAssetHistory",
         },
         "description": {
             "zh-CN": "基于2000年至2026年历史数据，研究VIX与SPY、VXN与QQQ的同期相关性，以及恐慌指数高位后的1个月至1年收益和继续回撤风险。",
+            "zh-TW": "基於2000年至2026年曆史資料，研究VIX與SPY、VXN與QQQ的同期相關性，以及恐慌指數高位後的1個月至1年收益和繼續回撤風險。",
             "en": "A 2000–2026 study of VIX versus SPY and VXN versus QQQ, including same-day correlations, forward returns after volatility spikes, and further drawdown risk.",
         },
         "keywords": {
             "zh-CN": "VIX,VXN,SPY,QQQ,恐慌指数,美股择时,纳指择时,高VIX买入,波动率指数,分批加仓",
+            "zh-TW": "VIX,VXN,SPY,QQQ,恐慌指數,美股擇時,納指擇時,高VIX買入,波動率指數,分批加倉",
             "en": "VIX,VXN,SPY,QQQ,fear index,market timing,high VIX buying,volatility index,staged investing",
         },
     },
@@ -212,14 +250,17 @@ KNOWLEDGE_ARTICLES = {
         "updated": "2026-08-11",
         "title": {
             "zh-CN": "美股、A股ETF和基金专业术语表 - GlobalAssetHistory",
+            "zh-TW": "美股、A股ETF和基金專業術語表 - GlobalAssetHistory",
             "en": "US Stock and ETF Glossary — GlobalAssetHistory",
         },
         "description": {
             "zh-CN": "整理 LOF、ETF、A类/C类、场内场外、折溢价、溢价率、跟踪误差、指数、费率、持仓、回撤和波动率等术语，方便快速查阅。",
+            "zh-TW": "整理 LOF、ETF、A類/C類、場內場外、折溢價、溢價率、跟蹤誤差、指數、費率、持倉、回撤和波動率等術語，方便快速查閱。",
             "en": "A glossary for US stocks, ETFs, indexes, fees, holdings, premiums, drawdowns, volatility, and market data terms.",
         },
         "keywords": {
             "zh-CN": "美股术语,A股ETF术语,LOF,ETF,A类基金,C类基金,场内基金,场外基金,溢价率,跟踪误差,指数基金,管理费,持仓,最大回撤,波动率,金融术语",
+            "zh-TW": "美股術語,A股ETF術語,LOF,ETF,A類基金,C類基金,場內基金,場外基金,溢價率,跟蹤誤差,指數基金,管理費,持倉,最大回撤,波動率,金融術語",
             "en": "US stock glossary,ETF glossary,index funds,expense ratio,holdings,premium,drawdown,volatility,financial terms",
         },
     },
@@ -231,14 +272,17 @@ KNOWLEDGE_ARTICLES = {
         "updated": "2026-08-11",
         "title": {
             "zh-CN": "Simplify波动率溢价ETF：SVOL净值、走势与表现 - GlobalAssetHistory",
+            "zh-TW": "Simplify波動率溢價ETF：SVOL淨值、走勢與表現 - GlobalAssetHistory",
             "en": "SVOL Volatility Premium ETF: NAV, Performance and Risk — GlobalAssetHistory",
         },
         "description": {
             "zh-CN": "理解 SVOL 的波动率溢价策略、净值与市价、历史表现、风险，以及为什么传统指数跟踪误差未必适用。",
+            "zh-TW": "理解 SVOL 的波動率溢價策略、淨值與市價、歷史表現、風險，以及為什麼傳統指數跟蹤誤差未必適用。",
             "en": "Understand SVOL strategy, NAV versus market price, performance evaluation, volatility risks, and why index tracking error may not apply.",
         },
         "keywords": {
             "zh-CN": "SVOL,Simplify波动率溢价ETF,SVOL净值,SVOL走势,SVOL表现,波动率溢价,跟踪误差",
+            "zh-TW": "SVOL,Simplify波動率溢價ETF,SVOL淨值,SVOL走勢,SVOL表現,波動率溢價,跟蹤誤差",
             "en": "SVOL,Simplify Volatility Premium ETF,SVOL NAV,SVOL performance,volatility premium,tracking error",
         },
     },
@@ -247,17 +291,20 @@ KNOWLEDGE_ARTICLES = {
         "subtab": "china-sp500",
         "en_indexable": True,
         "published": "2026-07-13",
-        "updated": "2026-08-11",
+        "updated": "2026-12-06",
         "title": {
             "zh-CN": "中国版标普500是什么？沪深300、中证A500与上证50对比 - GlobalAssetHistory",
+            "zh-TW": "中國版標普500是什麼？滬深300、中證A500與上證50對比 - GlobalAssetHistory",
             "en": "What Is China's Equivalent of the S&P 500? — GlobalAssetHistory",
         },
         "description": {
             "zh-CN": "对比沪深300、中证A500和上证50，理解不同语境下哪个指数更接近标普500。",
+            "zh-TW": "對比滬深300、中證A500和上證50，理解不同語境下哪個指數更接近標普500。",
             "en": "Compare the CSI 300, CSI A500 and SSE 50 to understand which Chinese index is closest to the S&P 500 for different use cases.",
         },
         "keywords": {
             "zh-CN": "中国版标普500,沪深300,中证A500,上证50,中国宽基指数",
+            "zh-TW": "中國版標普500,滬深300,中證A500,上證50,中國寬基指數",
             "en": "Chinese S&P 500 equivalent,China S&P 500,CSI 300,CSI A500,SSE 50,China index",
         },
     },
@@ -266,17 +313,20 @@ KNOWLEDGE_ARTICLES = {
         "subtab": "spy-volatility",
         "en_indexable": True,
         "published": "2026-08-20",
-        "updated": "2026-08-20",
+        "updated": "2026-12-06",
         "title": {
             "zh-CN": "SPY剧烈波动全史（1993–2026） - GlobalAssetHistory",
+            "zh-TW": "SPY劇烈波動全史（1993–2026） - GlobalAssetHistory",
             "en": "SPY Volatility History: Every Major Move, 1993–2026 — GlobalAssetHistory",
         },
         "description": {
             "zh-CN": "复盘SPY自1993年发行以来15次至少10%的峰谷回撤与44个单日绝对涨跌至少5%的极端交易日，整理幅度、日期、恢复时间和主要原因。",
+            "zh-TW": "復盤SPY自1993年發行以來15次至少10%的峰谷回撤與44個單日絕對漲跌至少5%的極端交易日，整理幅度、日期、恢復時間和主要原因。",
             "en": "A complete review of SPY's 15 peak-to-trough drawdowns of at least 10% and 44 daily moves of at least 5% from 1993 through 2026, with causes and recovery dates.",
         },
         "keywords": {
             "zh-CN": "SPY历史,标普500暴跌,标普500暴涨,SPY最大回撤,金融危机,新冠股灾,关税冲击,极端交易日",
+            "zh-TW": "SPY歷史,標普500暴跌,標普500暴漲,SPY最大回撤,金融危機,新冠股災,關稅衝擊,極端交易日",
             "en": "SPY history,S&P 500 crashes,SPY drawdowns,stock market rallies,financial crisis,COVID crash,tariff shock,extreme trading days",
         },
     },
@@ -286,19 +336,43 @@ KNOWLEDGE_ARTICLES = {
         "en_indexable": True,
         "published": "2026-07-13",
         "updated": "2026-08-11",
-        "title": {"zh-CN": "DRAM持仓与官方CSV下载指南 - GlobalAssetHistory", "en": "DRAM Holdings & Official CSV Guide — GlobalAssetHistory"},
-        "description": {"zh-CN": "查看 Roundhill Memory ETF 的主要持仓、暴露类型、数据口径和官方 DRAM 持仓下载入口。", "en": "Review Roundhill Memory ETF holdings, exposure types, data caveats, and the official DRAM holdings download source."},
-        "keywords": {"zh-CN": "DRAM持仓,Roundhill Memory ETF,DRAM CSV,内存ETF", "en": "DRAM holdings,Roundhill Memory ETF,DRAM CSV,memory ETF"},
+        "title": {
+            "zh-CN": "DRAM持仓与官方CSV下载指南 - GlobalAssetHistory",
+            "zh-TW": "DRAM持倉與官方CSV下載指南 - GlobalAssetHistory",
+            "en": "DRAM Holdings & Official CSV Guide — GlobalAssetHistory",
+        },
+        "description": {
+            "zh-CN": "查看 Roundhill Memory ETF 的主要持仓、暴露类型、数据口径和官方 DRAM 持仓下载入口。",
+            "zh-TW": "檢視 Roundhill Memory ETF 的主要持倉、暴露型別、資料口徑和官方 DRAM 持倉下載入口。",
+            "en": "Review Roundhill Memory ETF holdings, exposure types, data caveats, and the official DRAM holdings download source.",
+        },
+        "keywords": {
+            "zh-CN": "DRAM持仓,Roundhill Memory ETF,DRAM CSV,内存ETF",
+            "zh-TW": "DRAM持倉,Roundhill Memory ETF,DRAM CSV,記憶體ETF",
+            "en": "DRAM holdings,Roundhill Memory ETF,DRAM CSV,memory ETF",
+        },
     },
     "/us-etf/qqqm": {
         "legacy_paths": [],
         "subtab": "qqqm",
         "en_indexable": True,
         "published": "2026-07-13",
-        "updated": "2026-08-11",
-        "title": {"zh-CN": "QQQM持仓与行业配置 - GlobalAssetHistory", "en": "QQQM Holdings & Sector Allocation — GlobalAssetHistory"},
-        "description": {"zh-CN": "查看 QQQM 前十大持仓、行业配置、集中度、费率与有日期的数据来源。", "en": "Explore QQQM top holdings, sector allocation, concentration, fees, and dated official sources."},
-        "keywords": {"zh-CN": "QQQM持仓,QQQM行业配置,纳斯达克100ETF", "en": "QQQM holdings,QQQM sector allocation,Nasdaq 100 ETF"},
+        "updated": "2026-12-06",
+        "title": {
+            "zh-CN": "QQQM持仓与行业配置 - GlobalAssetHistory",
+            "zh-TW": "QQQM持倉與行業配置 - GlobalAssetHistory",
+            "en": "QQQM Holdings & Sector Allocation — GlobalAssetHistory",
+        },
+        "description": {
+            "zh-CN": "查看 QQQM 前十大持仓、行业配置、集中度、费率与有日期的数据来源。",
+            "zh-TW": "檢視 QQQM 前十大持倉、行業配置、集中度、費率與有日期的資料來源。",
+            "en": "Explore QQQM top holdings, sector allocation, concentration, fees, and dated official sources.",
+        },
+        "keywords": {
+            "zh-CN": "QQQM持仓,QQQM行业配置,纳斯达克100ETF",
+            "zh-TW": "QQQM持倉,QQQM行業配置,納斯達克100ETF",
+            "en": "QQQM holdings,QQQM sector allocation,Nasdaq 100 ETF",
+        },
     },
     "/us-etf/tqqq/historical-prices": {
         "legacy_paths": [],
@@ -306,9 +380,21 @@ KNOWLEDGE_ARTICLES = {
         "en_indexable": True,
         "published": "2026-07-13",
         "updated": "2026-08-11",
-        "title": {"zh-CN": "TQQQ历史价格CSV下载 - GlobalAssetHistory", "en": "TQQQ Historical Prices CSV Download — GlobalAssetHistory"},
-        "description": {"zh-CN": "下载 TQQQ 历史日线复权价格 CSV，支持日期筛选，并查看杠杆 ETF 数据口径。", "en": "Download TQQQ historical daily adjusted prices as CSV with date filtering and leveraged ETF methodology notes."},
-        "keywords": {"zh-CN": "TQQQ历史价格,TQQQ CSV,TQQQ下载", "en": "TQQQ historical prices,TQQQ CSV,TQQQ download"},
+        "title": {
+            "zh-CN": "TQQQ历史价格CSV下载 - GlobalAssetHistory",
+            "zh-TW": "TQQQ歷史價格CSV下載 - GlobalAssetHistory",
+            "en": "TQQQ Historical Prices CSV Download — GlobalAssetHistory",
+        },
+        "description": {
+            "zh-CN": "下载 TQQQ 历史日线复权价格 CSV，支持日期筛选，并查看杠杆 ETF 数据口径。",
+            "zh-TW": "下載 TQQQ 歷史日線復權價格 CSV，支援日期篩選，並檢視槓桿 ETF 資料口徑。",
+            "en": "Download TQQQ historical daily adjusted prices as CSV with date filtering and leveraged ETF methodology notes.",
+        },
+        "keywords": {
+            "zh-CN": "TQQQ历史价格,TQQQ CSV,TQQQ下载",
+            "zh-TW": "TQQQ歷史價格,TQQQ CSV,TQQQ下載",
+            "en": "TQQQ historical prices,TQQQ CSV,TQQQ download",
+        },
     },
 }
 KNOWLEDGE_LEGACY_PATHS = {
@@ -317,25 +403,35 @@ KNOWLEDGE_LEGACY_PATHS = {
     for legacy in meta.get("legacy_paths", [])
 }
 INDEXABLE_TOOL_PATHS = {
-    "/heatmap",
     "/yearly",
     "/detail",
     "/stock-compare",
     "/backtest",
     "/tools/qqq-return-calculator",
+    "/crash",
+    "/vix",
+    "/exchange-loss",
+    "/qdii-funds",
+    "/download",
+}
+ASSET_PATHS = {
+    "/assets",
+    *(f"/assets/{item['slug']}" for item in CORE_SEO_ASSETS),
 }
 INDEXABLE_PATHS = {
-    "/", "/etf-market", "/knowledge",
+    "/", "/etf-market",
     *INDEXABLE_TOOL_PATHS,
     *KNOWLEDGE_ARTICLES.keys(),
+    *ASSET_PATHS,
 }
 
 # Real last-modified dates per page group. Update these ONLY when the page's
 # HTML/content actually changes — Google discounts <lastmod> if it always shows
 # "today". Knowledge articles use the per-article "updated" field instead.
-INDEX_LASTMOD = "2026-11-10"
-TOOLS_LASTMOD = "2026-11-25"
-ETF_MARKET_LASTMOD = "2026-09-08"
+INDEX_LASTMOD = "2026-12-06"
+TOOLS_LASTMOD = "2026-12-06"
+ETF_MARKET_LASTMOD = "2026-12-06"
+ASSETS_LASTMOD = "2026-12-06"
 
 TOOL_SEO_KEYS = {
     "/": "index",
@@ -412,7 +508,7 @@ KNOWLEDGE_SUBTAB_I18N_KEYS = {
 
 COMMON_PAGE_SCRIPTS = {
     "i18n.js", "feature-updates.js", "knowledge-notices.js", "api.js", "history.js",
-    "visitor-stats.js", "site-settings.js", "vix-badge.js",
+    "visitor-stats.js", "site-settings.js", "vix-badge.js", "page-init.js", "page-router.js",
 }
 
 TAB_PAGE_SCRIPTS = {
@@ -498,6 +594,8 @@ def _base_request_path() -> str:
 def _canonical_content_path(base_path: str, filename: str) -> str:
     if filename == "etf-market.html":
         return "/etf-market"
+    if base_path == "/heatmap":
+        return "/"
     if base_path == "/knowledge":
         return "/knowledge/how-to-buy-us-stocks"
     if base_path in KNOWLEDGE_LEGACY_PATHS:
@@ -507,6 +605,39 @@ def _canonical_content_path(base_path: str, filename: str) -> str:
     if base_path in TOOL_SEO_KEYS:
         return base_path
     return "/"
+
+
+def _og_image_for_path(base_url: str, page_path: str) -> tuple[str, int, int]:
+    if page_path in {
+        "/backtest",
+        "/tools/qqq-return-calculator",
+        "/crash",
+        "/vix",
+        "/exchange-loss",
+        "/knowledge/vix-vxn-investing-signal",
+        "/knowledge/spy-volatility-history",
+    }:
+        return f"{base_url}/doc/screenshot/monthly-trend.png", 2784, 1302
+    if (
+        page_path in {"/detail", "/stock-compare", "/etf-market", "/qdii-funds", "/assets"}
+        or page_path.startswith("/assets/")
+    ):
+        return f"{base_url}/doc/screenshot/monthly-breakdown.png", 2784, 1166
+    return f"{base_url}/doc/screenshot/yearly-chart.png", 2784, 1304
+
+
+def _apply_html_cache_headers(response: Response, asset_version: str) -> Response:
+    """Ensure browser revalidation while caching language-prefixed routes at CDN."""
+    response.headers["Cache-Control"] = "no-cache, max-age=0, must-revalidate"
+    if _has_explicit_lang_prefix(request.path):
+        response.headers["CDN-Cache-Control"] = "public, s-maxage=3600, stale-while-revalidate=86400"
+        response.headers["Vercel-CDN-Cache-Control"] = "public, s-maxage=3600, stale-while-revalidate=86400"
+    else:
+        response.headers["CDN-Cache-Control"] = "no-cache"
+        response.headers["Vercel-CDN-Cache-Control"] = "no-cache"
+        response.headers["Vary"] = "Accept-Language"
+    response.headers["X-Frontend-Version"] = asset_version
+    return response
 
 
 def _page_heading(title: str) -> str:
@@ -530,11 +661,24 @@ def _knowledge_panel(page_path: str, lang: str) -> tuple[str | None, str | None]
     return f"kb-{panel_subtab}{suffix}", panel_subtab
 
 
+def _localized(mapping: dict, lang: str) -> str:
+    return mapping.get(lang) or mapping.get("zh-CN") or next(iter(mapping.values()), "")
+
+
+def _lang_prefix(lang: str) -> str:
+    return {"en": "/en", "zh-TW": "/zh-TW"}.get(lang, "/zh")
+
+
+def _has_explicit_lang_prefix(path: str) -> bool:
+    return bool(re.match(r"^/(en|zh-TW|zh)(?:/|$)", path))
+
+
 def _page_json_ld(
     *, page_path: str, page_url: str, title: str, description: str,
-    image_url: str, html_lang: str, lang: str,
+    image_url: str, html_lang: str, lang: str, prefix: str | None = None,
 ) -> dict:
     base_url = site_url()
+    resolved_prefix = prefix or _lang_prefix(lang)
     organization_id = f"{base_url}/#organization"
     website_id = f"{base_url}/#website"
     graph = [
@@ -543,6 +687,17 @@ def _page_json_ld(
             "@id": organization_id,
             "name": "GlobalAssetHistory",
             "url": base_url,
+            "logo": {
+                "@type": "ImageObject",
+                "url": f"{base_url}/doc/screenshot/yearly-chart.png",
+            },
+            "description": (
+                "Bilingual historical return, maximum drawdown, ETF, market heatmap, and investment backtesting platform."
+                if lang == "en"
+                else "跨資產歷史收益、最大回撤、ETF 追蹤、市場熱力圖與定投回測研究平臺。"
+                if lang == "zh-TW"
+                else "跨资产历史收益、最大回撤、ETF 追踪、市场热力图与定投回测研究平台。"
+            ),
             "sameAs": ["https://github.com/scsfwgy/global_asset_history"],
         },
         {
@@ -571,23 +726,36 @@ def _page_json_ld(
             "datePublished": article.get("published", TOOLS_LASTMOD),
             "dateModified": article.get("updated", TOOLS_LASTMOD),
             "articleSection": article.get("section", "Knowledge Base"),
-            "keywords": article["keywords"][lang],
+            "keywords": _localized(article["keywords"], lang),
         })
     else:
         graph.append({
             "@type": "WebApplication",
             "@id": f"{page_url}#application",
             "name": _page_heading(title),
+            "alternateName": [
+                "GlobalAssetHistory",
+                "Historical Asset Returns Tool",
+                "DCA Backtest Tool",
+            ],
             "url": page_url,
             "description": description,
             "applicationCategory": "FinanceApplication",
             "operatingSystem": "Web",
             "isPartOf": {"@id": website_id},
             "inLanguage": html_lang,
-            "offers": {"@type": "Offer", "price": "0", "priceCurrency": "CNY"},
+            "featureList": [
+                "Global market heatmap",
+                "Historical annual returns and maximum drawdowns",
+                "Single-asset return detail and fundamentals history",
+                "Lump-sum, DCA, and VCA investment backtesting",
+                "A-share listed US ETF fee and premium tracking",
+                "VIX/VXN fear index and crash recovery analysis",
+            ],
+            "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD" if lang == "en" else "CNY"},
         })
     crumbs = [
-        {"@type": "ListItem", "position": 1, "name": "GlobalAssetHistory", "item": f"{base_url}/{lang[:2]}/"},
+        {"@type": "ListItem", "position": 1, "name": "GlobalAssetHistory", "item": f"{base_url}{resolved_prefix}/"},
     ]
     if page_path != "/":
         crumbs.append({"@type": "ListItem", "position": 2, "name": _page_heading(title), "item": page_url})
@@ -617,6 +785,89 @@ def _page_json_ld(
                 "encodingFormat": "text/csv",
                 "contentUrl": f"{base_url}/datasets/tqqq-historical-prices.csv",
             },
+        })
+    elif page_path == "/knowledge/spy-volatility-history":
+        graph.append({
+            "@type": "Dataset",
+            "name": "SPY Major Drawdowns (1993-2026)",
+            "description": description,
+            "dateModified": "2026-12-06",
+            "creator": {"@id": organization_id},
+            "distribution": {
+                "@type": "DataDownload",
+                "encodingFormat": "text/csv",
+                "contentUrl": f"{base_url}/datasets/spy-major-drawdowns.csv",
+            },
+        })
+    elif page_path == "/knowledge/vix-vxn-investing-signal":
+        graph.append({
+            "@type": "Dataset",
+            "name": "VIX & VXN Threshold Forward Return Study (2000-2026)",
+            "description": description,
+            "dateModified": "2026-12-06",
+            "creator": {"@id": organization_id},
+            "distribution": {
+                "@type": "DataDownload",
+                "encodingFormat": "text/csv",
+                "contentUrl": f"{base_url}/datasets/vix-vxn-threshold-stats.csv",
+            },
+        })
+    elif page_path == "/etf-market":
+        graph.append({
+            "@type": "Dataset",
+            "name": "China-Listed US Equity ETF Fee Schedule",
+            "description": description,
+            "dateModified": ETF_MARKET_LASTMOD,
+            "creator": {"@id": organization_id},
+            "distribution": {
+                "@type": "DataDownload",
+                "encodingFormat": "text/csv",
+                "contentUrl": f"{base_url}/datasets/cn-us-etf-fees.csv",
+            },
+        })
+    elif page_path == "/qdii-funds":
+        graph.append({
+            "@type": "Dataset",
+            "name": "China OTC QDII Funds Snapshot",
+            "description": description,
+            "dateModified": TOOLS_LASTMOD,
+            "creator": {"@id": organization_id},
+            "distribution": {
+                "@type": "DataDownload",
+                "encodingFormat": "text/csv",
+                "contentUrl": f"{base_url}/datasets/qdii-funds.csv",
+            },
+        })
+
+    if page_path in ARTICLE_FAQS:
+        faq_items = _localized(ARTICLE_FAQS[page_path], lang)
+        if faq_items:
+            graph.append({
+                "@type": "FAQPage",
+                "mainEntity": [
+                    {
+                        "@type": "Question",
+                        "name": q,
+                        "acceptedAnswer": {"@type": "Answer", "text": a},
+                    }
+                    for q, a in faq_items
+                ],
+            })
+
+    if page_path == "/knowledge/financial-terms":
+        graph.append({
+            "@type": "DefinedTermSet",
+            "name": _page_heading(title),
+            "url": page_url,
+            "hasDefinedTerm": [
+                {
+                    "@type": "DefinedTerm",
+                    "name": term,
+                    "alternateName": alt,
+                    "description": desc_text,
+                }
+                for term, alt, desc_text in FINANCIAL_GLOSSARY_TERMS
+            ],
         })
     return {"@context": "https://schema.org", "@graph": graph}
 
@@ -665,44 +916,51 @@ def serve_frontend_html(filename: str):
                         f'      window.__GAH_INITIAL_LANG__ = "{lang}";\n'
                         f'      window.__GAH_ASSET_VERSION__ = "{asset_version}";')
 
+    image_url, image_w, image_h = _og_image_for_path(base_url, page_path)
     if filename == "etf-market.html":
         title = _locale_value(locale, "seo.etfMarketTitle", _locale_value(locale, "seo.etfTitle", "GlobalAssetHistory"))
         desc = _locale_value(locale, "seo.etfMarketDescription", _locale_value(locale, "seo.etfDescription", ""))
         keywords = _locale_value(locale, "seo.etfMarketKeywords", "")
-        image_url = f"{base_url}/doc/screenshot/yearly-chart.png"
         og_type = "website"
     elif page_path in KNOWLEDGE_ARTICLES:
         article = KNOWLEDGE_ARTICLES[page_path]
-        title = article["title"][lang]
-        desc = article["description"][lang]
-        keywords = article["keywords"][lang]
-        image_url = f"{base_url}/doc/screenshot/yearly-chart.png"
+        title = _localized(article["title"], lang)
+        desc = _localized(article["description"], lang)
+        keywords = _localized(article["keywords"], lang)
         og_type = "article"
     elif page_path in TOOL_SEO_KEYS:
         seo_key = TOOL_SEO_KEYS[page_path]
         title = _locale_value(locale, f"seo.{seo_key}Title", "GlobalAssetHistory")
         desc = _locale_value(locale, f"seo.{seo_key}Description", "")
         keywords = _locale_value(locale, "seo.indexKeywords", "")
-        image_url = f"{base_url}/doc/screenshot/yearly-chart.png"
         og_type = "website"
     else:
         title = _locale_value(locale, "seo.indexTitle", "GlobalAssetHistory")
         desc = _locale_value(locale, "seo.indexDescription", "")
         keywords = _locale_value(locale, "seo.indexKeywords", "")
-        image_url = f"{base_url}/doc/screenshot/yearly-chart.png"
         og_type = "website"
 
     html = re.sub(r"<title>.*?</title>", f"<title>{title}</title>", html, count=1, flags=re.S)
     html = _replace_meta_content(html, r'name="description"', desc)
     if keywords:
         html = _replace_meta_content(html, r'name="keywords"', keywords)
-    robots_content = "index,follow" if _is_indexable_content_path(page_path, lang) and base_request_path not in KNOWLEDGE_LEGACY_PATHS else "noindex,follow"
+    is_non_canonical_alias = (
+        base_request_path in KNOWLEDGE_LEGACY_PATHS
+        or base_request_path in {"/heatmap", "/knowledge"}
+    )
+    robots_content = (
+        "index,follow"
+        if _is_indexable_content_path(page_path, lang) and not is_non_canonical_alias
+        else "noindex,follow"
+    )
     html = _replace_meta_content(html, r'name="robots"', robots_content)
     html = _replace_meta_content(html, r'property="og:type"', og_type)
     html = _replace_meta_content(html, r'property="og:title"', title)
     html = _replace_meta_content(html, r'property="og:description"', desc)
     html = _replace_meta_content(html, r'property="og:url"', page_url)
     html = _replace_meta_content(html, r'property="og:image"', image_url)
+    html = _replace_meta_content(html, r'property="og:image:width"', str(image_w))
+    html = _replace_meta_content(html, r'property="og:image:height"', str(image_h))
     html = _replace_meta_content(html, r'property="og:image:alt"', _page_heading(title))
     html = _replace_meta_content(html, r'property="og:locale"', og_locale)
     html = _replace_meta_content(html, r'name="twitter:title"', title)
@@ -716,6 +974,8 @@ def serve_frontend_html(filename: str):
     html = re.sub(r'(<link rel="alternate" hreflang="x-default" href=")[^"]*(")', rf'\g<1>{base_url}/zh{page_path}\2', html, count=1)
     html = html.replace("__LANG_PREFIX__", prefix)
 
+    locale_for_ssr = locale if lang != "zh-CN" else None
+
     if filename == "etf-market.html":
         html = _replace_json_ld(html, _page_json_ld(
             page_path=page_path,
@@ -725,7 +985,14 @@ def serve_frontend_html(filename: str):
             image_url=image_url,
             html_lang=html_lang,
             lang=lang,
+            prefix=prefix,
         ))
+        ssr_etf_rows = build_etf_market_ssr_rows(lang)
+        html = localize_html_document(
+            html,
+            locale=locale_for_ssr,
+            ssr_element_replacements={"etfBody": ssr_etf_rows} if ssr_etf_rows else None,
+        )
     else:
         html = _replace_json_ld(html, _page_json_ld(
             page_path=page_path,
@@ -735,6 +1002,7 @@ def serve_frontend_html(filename: str):
             image_url=image_url,
             html_lang=html_lang,
             lang=lang,
+            prefix=prefix,
         ))
         primary_tab = _page_tab(base_request_path, page_path)
         panel_id, knowledge_subtab = _knowledge_panel(page_path, lang)
@@ -742,6 +1010,33 @@ def serve_frontend_html(filename: str):
         if page_path == "/knowledge/vix-vxn-investing-signal":
             kept_tabs.add("knowledge")
         allowed_scripts = COMMON_PAGE_SCRIPTS | TAB_PAGE_SCRIPTS.get(primary_tab, set())
+        if page_path == "/tools/qqq-return-calculator":
+            active_heading = (
+                "QQQ Return Calculator"
+                if lang == "en"
+                else "QQQ 收益計算器"
+                if lang == "zh-TW"
+                else "QQQ 收益计算器"
+            )
+            ssr_inputs = {"btSymbolInput": "QQQ"}
+            ssr_tab_append = {"tab-backtest": build_qqq_calculator_context_html(lang, prefix)}
+        elif page_path in KNOWLEDGE_ARTICLES and page_path != "/knowledge/vix-vxn-investing-signal":
+            active_heading = None
+            ssr_inputs = None
+            ssr_tab_append = None
+        else:
+            active_heading = _locale_value(
+                locale,
+                f"tab.{TAB_I18N_KEYS.get(primary_tab, 'heatmap')}",
+                _page_heading(title),
+            )
+            ssr_inputs = None
+            ssr_tab_append = None
+        ssr_replacements = None
+        if page_path == "/qdii-funds":
+            qdii_rows = build_qdii_ssr_rows(lang)
+            if qdii_rows:
+                ssr_replacements = {"qdiiFundsBody": qdii_rows}
         html = prune_route_document(
             html,
             primary_tab=primary_tab,
@@ -757,29 +1052,18 @@ def serve_frontend_html(filename: str):
                 if knowledge_subtab in KNOWLEDGE_SUBTAB_I18N_KEYS
                 else None
             ),
-            active_tab_heading=(
-                None
-                if (
-                    page_path in KNOWLEDGE_ARTICLES
-                    and page_path != "/knowledge/vix-vxn-investing-signal"
-                )
-                else _locale_value(
-                    locale,
-                    f"tab.{TAB_I18N_KEYS.get(primary_tab, 'heatmap')}",
-                    _page_heading(title),
-                )
-            ),
+            active_tab_heading=active_heading,
             allowed_local_scripts=allowed_scripts,
+            locale=locale_for_ssr,
+            ssr_element_replacements=ssr_replacements,
+            ssr_input_values=ssr_inputs,
+            ssr_tab_append=ssr_tab_append,
         )
 
     response = Response(html, mimetype="text/html")
     # HTML must revalidate so it can advertise the newest content-versioned
     # asset URLs after a local edit or deployment.
-    response.headers["Cache-Control"] = "no-cache, max-age=0, must-revalidate"
-    response.headers["CDN-Cache-Control"] = "no-cache"
-    response.headers["Vercel-CDN-Cache-Control"] = "no-cache"
-    response.headers["X-Frontend-Version"] = asset_version
-    return response
+    return _apply_html_cache_headers(response, asset_version)
 
 
 def serve_frontend_asset(relative_path: str):
@@ -960,11 +1244,20 @@ def add_seo_headers(response):
         response.headers.setdefault("X-Request-ID", request_id)
 
     lang = request_lang()
-    if base_path in INDEXABLE_PATHS and _is_indexable_content_path(base_path, lang):
+    if base_path in {
+        "/heatmap",
+        "/knowledge",
+        *KNOWLEDGE_LEGACY_PATHS.keys(),
+        "/etf",
+        "/etf/nasdaq100",
+        "/etf/sp500",
+        "/etf/global_others",
+        "/wishes",
+    } or base_path.startswith(ROBOT_BLOCKED_PREFIXES):
+        response.headers.setdefault("X-Robots-Tag", "noindex,follow")
+    elif base_path in INDEXABLE_PATHS and _is_indexable_content_path(base_path, lang):
         response.headers.setdefault("X-Robots-Tag", "index,follow")
     elif base_path in INDEXABLE_PATHS:
-        response.headers.setdefault("X-Robots-Tag", "noindex,follow")
-    elif base_path.startswith(ROBOT_BLOCKED_PREFIXES) or base_path in {"/yearly", "/detail", "/download", "/backtest", "/crash", "/etf", "/etf/nasdaq100", "/etf/sp500", "/etf/global_others", "/qdii-funds", "/vix", "/exchange-loss", "/knowledge", *KNOWLEDGE_LEGACY_PATHS.keys(), "/wishes", "/heatmap"}:
         response.headers.setdefault("X-Robots-Tag", "noindex,follow")
     if _should_log_request() and request.path.startswith("/api/"):
         start = request.environ.get("gah_request_start")
@@ -992,40 +1285,131 @@ def add_seo_headers(response):
 
 @app.route("/robots.txt")
 def robots_txt():
-    body = "\n".join([
+    lines = [
         "User-agent: *",
         "Allow: /",
         "Disallow: /api/",
         "Disallow: /settings",
-        f"Sitemap: {site_url()}/sitemap.xml",
         "",
-    ])
-    return Response(body, mimetype="text/plain")
+    ]
+    for bot in (
+        "OAI-SearchBot",
+        "ChatGPT-User",
+        "GPTBot",
+        "PerplexityBot",
+        "Claude-SearchBot",
+        "ClaudeBot",
+        "Google-Extended",
+        "Applebot-Extended",
+    ):
+        lines.extend([
+            f"User-agent: {bot}",
+            "Allow: /",
+            "Disallow: /api/",
+            "Disallow: /settings",
+            "",
+        ])
+    lines.append(f"Sitemap: {site_url()}/sitemap.xml")
+    lines.append("")
+    return Response("\n".join(lines), mimetype="text/plain")
 
 
-@app.route("/llms.txt")
-def llms_txt():
-    base_url = site_url()
-    body = "\n".join([
+def _build_llms_txt(base_url: str) -> str:
+    lines = [
         "# GlobalAssetHistory",
         "",
-        "> Bilingual historical return, drawdown, ETF, market heatmap, and backtest research tools.",
+        "> Bilingual (Chinese & English) financial market research platform providing historical annual/monthly/daily returns, maximum drawdowns, DCA/VCA backtests, A-share listed US ETF fee & premium tracking, OTC QDII monitoring, VIX/VXN fear index research, and dated public CSV datasets.",
         "",
-        "## Canonical pages",
-        f"- [Global market heatmap]({base_url}/en/heatmap)",
-        f"- [Historical annual returns]({base_url}/en/yearly)",
-        f"- [Investment and DCA backtest]({base_url}/en/backtest)",
-        f"- [Knowledge articles]({base_url}/en/knowledge/value-investing)",
-        f"- [Sitemap]({base_url}/sitemap.xml)",
+        "## Core Interactive Tools",
+        f"- [Global Market Heatmap (EN)]({base_url}/en/) | [ZH]({base_url}/zh/)",
+        f"- [Historical Annual Returns & Max Drawdowns (EN)]({base_url}/en/yearly) | [ZH]({base_url}/zh/yearly)",
+        f"- [Single-Asset Return Detail & Fundamentals History (EN)]({base_url}/en/detail) | [ZH]({base_url}/zh/detail)",
+        f"- [US Stock Multi-Year Comparison (EN)]({base_url}/en/stock-compare) | [ZH]({base_url}/zh/stock-compare)",
+        f"- [Investment & DCA/VCA Backtest Calculator (EN)]({base_url}/en/backtest) | [ZH]({base_url}/zh/backtest)",
+        f"- [QQQ Return & DCA Calculator (EN)]({base_url}/en/tools/qqq-return-calculator) | [ZH]({base_url}/zh/tools/qqq-return-calculator)",
+        f"- [China-Listed US Equity ETF Quotes & Fees (EN)]({base_url}/en/etf-market) | [ZH]({base_url}/zh/etf-market)",
+        f"- [OTC QDII Funds Tracker (EN)]({base_url}/en/qdii-funds) | [ZH]({base_url}/zh/qdii-funds)",
+        f"- [Market Crash & Recovery Stats (EN)]({base_url}/en/crash) | [ZH]({base_url}/zh/crash)",
+        f"- [VIX / VXN Fear Index & Threshold Study (EN)]({base_url}/en/vix) | [ZH]({base_url}/zh/vix)",
+        f"- [Multi-Currency Exchange Loss & FX Calculator (EN)]({base_url}/en/exchange-loss) | [ZH]({base_url}/zh/exchange-loss)",
+        f"- [Historical OHLCV Data Download (EN)]({base_url}/en/download) | [ZH]({base_url}/zh/download)",
         "",
-        "## Public datasets",
-        f"- [QQQM top holdings CSV]({base_url}/datasets/qqqm-holdings.csv)",
-        f"- [TQQQ adjusted daily prices CSV]({base_url}/datasets/tqqq-historical-prices.csv)",
+        "## Research Articles & Guides (HTML + Clean Markdown)",
+    ]
+    for path, meta in KNOWLEDGE_ARTICLES.items():
+        en_title = _page_heading(_localized(meta["title"], "en"))
+        zh_title = _page_heading(_localized(meta["title"], "zh-CN"))
+        desc_en = _localized(meta["description"], "en")
+        updated = meta.get("updated", TOOLS_LASTMOD)
+        lines.append(
+            f"- [{en_title}]({base_url}/en{path}) ([Markdown]({base_url}/en{path}.md), "
+            f"[ZH]({base_url}/zh{path}), updated {updated}): {desc_en} / {zh_title}"
+        )
+    lines.extend([
+        "",
+        "## Core Asset Data Profiles",
+        f"- [All 24 Core Assets Hub (EN)]({base_url}/en/assets) | [ZH]({base_url}/zh/assets)",
+        *[
+            f"- [{a['slug']} ({a['category']})]({base_url}/en/assets/{a['slug']}) | [ZH]({base_url}/zh/assets/{a['slug']})"
+            for a in CORE_SEO_ASSETS[:10]
+        ],
+        "",
+        "## Public Machine-Readable Datasets",
+        f"- [Datasets Catalog (JSON)]({base_url}/datasets/index.json)",
+        f"- [QQQM Top 10 Holdings CSV]({base_url}/datasets/qqqm-holdings.csv)",
+        f"- [TQQQ Adjusted Daily Prices CSV]({base_url}/datasets/tqqq-historical-prices.csv)",
+        f"- [SPY Major Drawdowns 1993-2026 CSV]({base_url}/datasets/spy-major-drawdowns.csv)",
+        f"- [SPY Extreme Single-Day Moves CSV]({base_url}/datasets/spy-extreme-days.csv)",
+        f"- [VIX & VXN Threshold Forward Return Study CSV]({base_url}/datasets/vix-vxn-threshold-stats.csv)",
+        f"- [China-Listed US Equity ETF Fee Schedule CSV]({base_url}/datasets/cn-us-etf-fees.csv)",
+        f"- [China OTC QDII Funds Snapshot CSV]({base_url}/datasets/qdii-funds.csv)",
+        "",
+        "## Full Context & Sitemap",
+        f"- [Full Markdown Corpus (llms-full.txt)]({base_url}/llms-full.txt)",
+        f"- [XML Sitemap]({base_url}/sitemap.xml)",
         "",
         "Content is educational and not individualized investment advice.",
         "",
     ])
-    return Response(body, mimetype="text/plain")
+    return "\n".join(lines)
+
+
+@app.route("/llms.txt")
+def llms_txt():
+    return Response(_build_llms_txt(site_url()), mimetype="text/plain; charset=utf-8")
+
+
+_LLMS_FULL_CACHE: dict[tuple[str, str], str] = {}
+
+
+@app.route("/llms-full.txt")
+def llms_full_txt():
+    base_url = site_url()
+    version = _frontend_asset_version()
+    cache_key = (version, base_url)
+    if cache_key not in _LLMS_FULL_CACHE:
+        full_html = (FRONTEND_DIR / "price-change.html").read_text(encoding="utf-8")
+        sections = [_build_llms_txt(base_url), ""]
+        for path, meta in KNOWLEDGE_ARTICLES.items():
+            subtab = meta["subtab"]
+            panel_id = "kb-vix-vxn-study-en" if path == "/knowledge/vix-vxn-investing-signal" else f"kb-{subtab}-en"
+            md = render_article_markdown(
+                full_html,
+                panel_id=panel_id,
+                title=_page_heading(_localized(meta["title"], "en")),
+                description=_localized(meta["description"], "en"),
+                canonical_url=f"{base_url}/en{path}",
+                published=meta.get("published", TOOLS_LASTMOD),
+                updated=meta.get("updated", TOOLS_LASTMOD),
+                lang="en",
+                base_url=base_url,
+            )
+            if md:
+                sections.append(md)
+                sections.append("")
+        _LLMS_FULL_CACHE.clear()
+        _LLMS_FULL_CACHE[cache_key] = "\n".join(sections)
+    return Response(_LLMS_FULL_CACHE[cache_key], mimetype="text/plain; charset=utf-8")
 
 
 @app.route("/sitemap.xml")
@@ -1034,10 +1418,13 @@ def sitemap_xml():
     urls = [
         ("/", "daily", "1.0", INDEX_LASTMOD, True),
         ("/etf-market", "daily", "0.8", ETF_MARKET_LASTMOD, True),
-        *[(path, "weekly", "0.8", INDEX_LASTMOD if path == "/heatmap" else TOOLS_LASTMOD, True)
+        *[(path, "weekly", "0.8", TOOLS_LASTMOD, True)
           for path in sorted(INDEXABLE_TOOL_PATHS)],
         *[(path, "weekly", "0.7", meta.get("updated", TOOLS_LASTMOD), bool(meta.get("en_indexable")))
           for path, meta in KNOWLEDGE_ARTICLES.items()],
+        ("/assets", "weekly", "0.8", ASSETS_LASTMOD, True),
+        *[(f"/assets/{item['slug']}", "weekly", "0.7", ASSETS_LASTMOD, True)
+          for item in CORE_SEO_ASSETS],
     ]
     items = []
     base_url = site_url()
@@ -1117,6 +1504,268 @@ def tqqq_history_csv():
         mimetype="text/csv",
         headers={"Content-Disposition": "attachment; filename=tqqq-historical-prices.csv"},
     )
+
+
+@app.route("/datasets/index.json")
+def datasets_index_json():
+    """Machine-readable catalog of public GlobalAssetHistory datasets."""
+    base_url = site_url()
+    return jsonify({
+        "site": "GlobalAssetHistory",
+        "base_url": base_url,
+        "datasets": [
+            {
+                "id": "qqqm-holdings",
+                "name": "QQQM Top 10 Holdings Snapshot",
+                "format": "text/csv",
+                "url": f"{base_url}/datasets/qqqm-holdings.csv",
+                "updated": "2026-07-10",
+                "source": "Invesco",
+                "related_page": f"{base_url}/en/us-etf/qqqm",
+            },
+            {
+                "id": "tqqq-historical-prices",
+                "name": "TQQQ Adjusted Historical Daily Prices",
+                "format": "text/csv",
+                "url": f"{base_url}/datasets/tqqq-historical-prices.csv",
+                "source": "Yahoo Finance",
+                "related_page": f"{base_url}/en/us-etf/tqqq/historical-prices",
+            },
+            {
+                "id": "spy-major-drawdowns",
+                "name": "SPY Major Drawdowns >= 10% (1993-2026)",
+                "format": "text/csv",
+                "url": f"{base_url}/datasets/spy-major-drawdowns.csv",
+                "updated": "2026-12-06",
+                "source": "GlobalAssetHistory / Yahoo Finance",
+                "related_page": f"{base_url}/en/knowledge/spy-volatility-history",
+            },
+            {
+                "id": "spy-extreme-days",
+                "name": "SPY Extreme Single-Day Moves",
+                "format": "text/csv",
+                "url": f"{base_url}/datasets/spy-extreme-days.csv",
+                "updated": "2026-12-06",
+                "source": "GlobalAssetHistory / Yahoo Finance",
+                "related_page": f"{base_url}/en/knowledge/spy-volatility-history",
+            },
+            {
+                "id": "vix-vxn-threshold-stats",
+                "name": "VIX & VXN Threshold Forward Return Study (2000-2026)",
+                "format": "text/csv",
+                "url": f"{base_url}/datasets/vix-vxn-threshold-stats.csv",
+                "updated": "2026-12-06",
+                "source": "GlobalAssetHistory / CBOE / Yahoo Finance",
+                "related_page": f"{base_url}/en/knowledge/vix-vxn-investing-signal",
+            },
+            {
+                "id": "cn-us-etf-fees",
+                "name": "China-Listed US Equity ETF Fee Schedule",
+                "format": "text/csv",
+                "url": f"{base_url}/datasets/cn-us-etf-fees.csv",
+                "updated": ETF_MARKET_LASTMOD,
+                "source": "East Money Fund F10",
+                "related_page": f"{base_url}/en/etf-market",
+            },
+            {
+                "id": "qdii-funds",
+                "name": "China OTC QDII Funds Snapshot",
+                "format": "text/csv",
+                "url": f"{base_url}/datasets/qdii-funds.csv",
+                "updated": TOOLS_LASTMOD,
+                "source": "East Money",
+                "related_page": f"{base_url}/en/qdii-funds",
+            },
+        ],
+    })
+
+
+@app.route("/datasets/spy-major-drawdowns.csv")
+def spy_major_drawdowns_csv():
+    output = io.StringIO()
+    writer = csv.writer(output, lineterminator="\n")
+    writer.writerow(["episode", "peak_date", "trough_date", "drawdown", "sessions_to_trough", "recovered_date", "recovery_sessions", "main_cause", "as_of", "source"])
+    for row in SPY_MAJOR_DRAWDOWNS:
+        writer.writerow([*row, "2026-08-20", "GlobalAssetHistory / SPY Adjusted Daily"])
+    return Response(
+        output.getvalue(),
+        mimetype="text/csv",
+        headers={"Content-Disposition": "attachment; filename=spy-major-drawdowns.csv"},
+    )
+
+
+@app.route("/datasets/spy-extreme-days.csv")
+def spy_extreme_days_csv():
+    output = io.StringIO()
+    writer = csv.writer(output, lineterminator="\n")
+    writer.writerow(["date", "direction", "return", "context", "as_of", "source"])
+    for row in SPY_EXTREME_DAYS:
+        writer.writerow([*row, "2026-08-20", "GlobalAssetHistory / SPY Adjusted Daily"])
+    return Response(
+        output.getvalue(),
+        mimetype="text/csv",
+        headers={"Content-Disposition": "attachment; filename=spy-extreme-days.csv"},
+    )
+
+
+@app.route("/datasets/vix-vxn-threshold-stats.csv")
+def vix_vxn_threshold_stats_csv():
+    output = io.StringIO()
+    writer = csv.writer(output, lineterminator="\n")
+    writer.writerow(["entry_condition", "samples", "mean_1y", "median_1y", "positive_rate", "worst_terminal_1y", "worst_path_drawdown", "window", "source"])
+    for row in VIX_VXN_THRESHOLD_STATS:
+        writer.writerow([*row, "2000-2026", "GlobalAssetHistory / CBOE VIX & VXN"])
+    return Response(
+        output.getvalue(),
+        mimetype="text/csv",
+        headers={"Content-Disposition": "attachment; filename=vix-vxn-threshold-stats.csv"},
+    )
+
+
+@app.route("/datasets/cn-us-etf-fees.csv")
+def cn_us_etf_fees_csv():
+    output = io.StringIO()
+    writer = csv.writer(output, lineterminator="\n")
+    writer.writerow(["group", "code", "name", "mgmt_fee", "custody_fee", "total_fee", "annual_fee_per_10k_cny", "verified_date", "source"])
+    for row in iter_etf_fee_csv_rows():
+        writer.writerow(row)
+    return Response(
+        output.getvalue(),
+        mimetype="text/csv",
+        headers={"Content-Disposition": "attachment; filename=cn-us-etf-fees.csv"},
+    )
+
+
+@app.route("/datasets/qdii-funds.csv")
+def qdii_funds_csv():
+    output = io.StringIO()
+    writer = csv.writer(output, lineterminator="\n")
+    writer.writerow(["index", "code", "name", "share_class", "company", "purchase_status", "discounted_rate", "source_rate", "nav", "nav_date", "return_1y_pct", "return_3y_pct", "source_url"])
+    for row in iter_qdii_csv_rows():
+        writer.writerow(row)
+    return Response(
+        output.getvalue(),
+        mimetype="text/csv",
+        headers={"Content-Disposition": "attachment; filename=qdii-funds.csv"},
+    )
+
+
+def _serve_markdown_article(article_path: str, lang: str):
+    meta = KNOWLEDGE_ARTICLES.get(article_path)
+    if not meta:
+        return Response(
+            "Not found",
+            status=404,
+            mimetype="text/plain",
+            headers={"X-Robots-Tag": "noindex,nofollow"},
+        )
+    panel_id, _ = _knowledge_panel(article_path, lang)
+    if not panel_id:
+        return Response(
+            "Not found",
+            status=404,
+            mimetype="text/plain",
+            headers={"X-Robots-Tag": "noindex,nofollow"},
+        )
+    base_url = site_url()
+    prefix = _lang_prefix(lang)
+    full_html = (FRONTEND_DIR / "price-change.html").read_text(encoding="utf-8")
+    md = render_article_markdown(
+        full_html,
+        panel_id=panel_id,
+        title=_page_heading(_localized(meta["title"], lang)),
+        description=_localized(meta["description"], lang),
+        canonical_url=f"{base_url}{prefix}{article_path}",
+        published=meta.get("published", TOOLS_LASTMOD),
+        updated=meta.get("updated", TOOLS_LASTMOD),
+        lang=lang,
+        base_url=base_url,
+    )
+    if not md:
+        return Response(
+            "Not found",
+            status=404,
+            mimetype="text/plain",
+            headers={"X-Robots-Tag": "noindex,nofollow"},
+        )
+    return Response(md, mimetype="text/markdown; charset=utf-8")
+
+
+@app.route("/knowledge/<slug>.md")
+def knowledge_markdown_unprefixed(slug):
+    return _serve_markdown_article(f"/knowledge/{slug}", request_lang())
+
+
+@app.route("/us-etf/<path:subpath>.md")
+def us_etf_markdown_unprefixed(subpath):
+    return _serve_markdown_article(f"/us-etf/{subpath}", request_lang())
+
+
+def _serve_assets_hub():
+    lang = request_lang()
+    base_url = site_url()
+    html_lang = {"en": "en", "zh-TW": "zh-TW"}.get(lang, "zh-CN")
+    og_locale = {"en": "en_US", "zh-TW": "zh_TW"}.get(lang, "zh_CN")
+    prefix = _lang_prefix(lang)
+    asset_version = _frontend_asset_version()
+    image_url, image_w, image_h = _og_image_for_path(base_url, "/assets")
+    html_doc = render_assets_index_html(
+        base_url=base_url,
+        prefix=prefix,
+        lang=lang,
+        html_lang=html_lang,
+        og_locale=og_locale,
+        asset_version=asset_version,
+        image_url=image_url,
+        image_w=image_w,
+        image_h=image_h,
+    )
+    return _apply_html_cache_headers(Response(html_doc, mimetype="text/html"), asset_version)
+
+
+def _serve_asset_detail(slug: str):
+    asset = get_seo_asset(slug)
+    if not asset:
+        return Response(
+            "Not found",
+            status=404,
+            mimetype="text/plain",
+            headers={"X-Robots-Tag": "noindex,nofollow"},
+        )
+    lang = request_lang()
+    base_url = site_url()
+    html_lang = {"en": "en", "zh-TW": "zh-TW"}.get(lang, "zh-CN")
+    og_locale = {"en": "en_US", "zh-TW": "zh_TW"}.get(lang, "zh_CN")
+    prefix = _lang_prefix(lang)
+    asset_version = _frontend_asset_version()
+    image_url, image_w, image_h = _og_image_for_path(base_url, f"/assets/{asset['slug']}")
+    metrics = load_cached_asset_metrics(asset["symbol"], asset["asset_type"])
+    html_doc = render_asset_detail_html(
+        asset=asset,
+        metrics=metrics,
+        base_url=base_url,
+        prefix=prefix,
+        lang=lang,
+        html_lang=html_lang,
+        og_locale=og_locale,
+        asset_version=asset_version,
+        image_url=image_url,
+        image_w=image_w,
+        image_h=image_h,
+        knowledge_articles=KNOWLEDGE_ARTICLES,
+    )
+    return _apply_html_cache_headers(Response(html_doc, mimetype="text/html"), asset_version)
+
+
+@app.route("/assets")
+@app.route("/assets/")
+def assets_hub_unprefixed():
+    return _serve_assets_hub()
+
+
+@app.route("/assets/<slug>")
+def asset_detail_unprefixed(slug):
+    return _serve_asset_detail(slug)
 
 
 @app.route("/us-etf/<path:subpath>")
@@ -1261,9 +1910,19 @@ def serve_tab():
 @app.route("/<lang>")
 @app.route("/<lang>/")
 def index_lang(lang):
-    if lang in ("en", "zh"):
+    if lang in ("en", "zh", "zh-TW"):
         return serve_frontend_html("price-change.html")
-    return serve_frontend_html("price-change.html")
+    candidate = FRONTEND_DIR / lang
+    if candidate.is_file():
+        if lang in {"price-change.html", "etf-market.html"}:
+            return serve_frontend_html(lang)
+        return serve_frontend_asset(lang)
+    return Response(
+        "Not found",
+        status=404,
+        mimetype="text/plain",
+        headers={"X-Robots-Tag": "noindex,nofollow"},
+    )
 
 
 @app.route("/<lang>/<path:subpath>")
@@ -1274,9 +1933,36 @@ def lang_frontend(lang, subpath):
         if full_path in {"price-change.html", "etf-market.html"}:
             return serve_frontend_html(full_path)
         return serve_frontend_asset(full_path)
-    if subpath == "etf-market":
+    clean = "/" + subpath.strip("/")
+    if clean.endswith(".md") and (clean.startswith("/knowledge/") or clean.startswith("/us-etf/")):
+        return _serve_markdown_article(clean[:-3], lang)
+    if clean == "/assets":
+        return _serve_assets_hub()
+    if clean.startswith("/assets/"):
+        slug = clean[len("/assets/"):]
+        if "/" in slug:
+            return Response(
+                "Not found",
+                status=404,
+                mimetype="text/plain",
+                headers={"X-Robots-Tag": "noindex,nofollow"},
+            )
+        return _serve_asset_detail(slug)
+    if clean == "/etf-market":
         return serve_frontend_html("etf-market.html")
-    return serve_frontend_html("price-change.html")
+    if (
+        clean in TOOL_SEO_KEYS
+        or clean in KNOWLEDGE_ARTICLES
+        or clean in KNOWLEDGE_LEGACY_PATHS
+        or clean == "/knowledge"
+    ):
+        return serve_frontend_html("price-change.html")
+    return Response(
+        "Not found",
+        status=404,
+        mimetype="text/plain",
+        headers={"X-Robots-Tag": "noindex,nofollow"},
+    )
 
 
 @app.route("/api/health")

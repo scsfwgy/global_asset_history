@@ -44,7 +44,7 @@ GlobalAssetHistory 是一个 Apache-2.0 开源、可自行部署的跨资产历�
 - 深色/浅色主题、绿涨红跌/红涨绿跌切换，以及桌面端和移动端适配。
 - 版本化功能更新弹窗集中展示近期更新；用户确认后同一版本不再提醒。
 - 金融知识文章、独立工具落地页、按路由裁剪的服务端 HTML、Article/Dataset JSON-LD、Open Graph 和多语言 SEO/GEO。
-- `llms.txt` 与不受 `/api/` robots 规则影响的公开 CSV 数据集，便于搜索引擎和生成式搜索系统发现、理解与引用。
+- `llms.txt`、`llms-full.txt`、文章 `.md` 纯净视图、核心标的落地页（`/assets`、`/assets/<symbol>`）与公开 CSV 数据集目录（`/datasets/index.json`），便于搜索引擎和生成式搜索系统发现、理解与引用。
 - 访问次数、匿名用户、网站/设备语言、Tab 浏览、设置操作和外链点击统计。
 - 心愿墙管理员操作和受 Token 保护的站点统计页。
 
@@ -63,7 +63,8 @@ GlobalAssetHistory 是一个 Apache-2.0 开源、可自行部署的跨资产历�
 ### 后端模块
 
 - `backend/app.py`：Flask 入口、页面托管、SEO/GEO、健康检查和站点统计
-- `backend/seo_rendering.py`：按路由裁剪单页 HTML，只输出当前面板、文章语言和必要脚本
+- `backend/seo_rendering.py`：按路由裁剪单页 HTML，只输出当前面板、文章语言和必要脚本，并执行服务端 `data-i18n` 本地化与首屏数据填充
+- `backend/seo_data.py` / `seo_markdown.py` / `seo_assets.py`：结构化公开数据集、Markdown 文章转换及核心标的静态落地页
 - `backend/routes/price_change.py`：标的搜索、收益、详情、基本面历史、美股对比、数据下载、回测、暴跌、热力图和 VIX/VXN API
 - `backend/routes/etf_market.py`：场内 ETF 报价/估值、历史收益矩阵、ETF 历史、QDII 基金和定期报告持仓 API
 - `backend/routes/wishes.py`：心愿墙 API

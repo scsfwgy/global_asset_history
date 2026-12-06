@@ -12,11 +12,12 @@ def _source(path: str) -> str:
 
 def test_qdii_table_exposes_region_column_and_23_column_detail_row():
     page = _source("frontend/price-change.html")
+    styles = _source("frontend/css/price-change.css")
 
     assert 'data-i18n="qdii.colRegions"' in page
     assert 'id="qdiiFundsBody"' in page
     assert 'colspan="23"' in page
-    assert ".qdii-holdings-detail-row" in page
+    assert ".qdii-holdings-detail-row" in styles
 
 
 def test_qdii_holdings_are_lazy_loaded_and_render_fund_positions():

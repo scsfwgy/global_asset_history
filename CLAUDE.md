@@ -119,7 +119,10 @@ GlobalAssetHistory 是 Flask + 原生前端实现的金融数据分析站点，�
 ### Flask 模块
 
 - `backend/app.py`：应用入口、前端响应、SEO/GEO、健康检查、诊断、访问和点击统计
-- `backend/seo_rendering.py`：根据请求路径裁剪 `price-change.html`，仅保留当前面板、语言文章和必要脚本，并增强语义标签
+- `backend/seo_rendering.py`：根据请求路径裁剪 `price-change.html`，仅保留当前面板、语言文章和必要脚本，同时执行服务端 `data-i18n` 预渲染与首屏数据填充
+- `backend/seo_data.py`：公开数据集快照、FAQ/术语 Schema 与 SSR 表格构造器
+- `backend/seo_markdown.py`：将知识文章面板转换为纯净 Markdown 供 `/llms-full.txt` 与 `.md` 端点使用
+- `backend/seo_assets.py`：核心标的静态数据落地页（`/{lang}/assets` 与 `/{lang}/assets/<slug>`），仅读取现有缓存快照
 - `price_change_bp` (`/api/price-change`)：标的搜索、收益、详情、基本面历史、美股对比、数据下载、回测、暴跌、热力图、VIX/VXN、汇率（`exchange-loss` / `exchange-rates`）
 - `etf_market_bp` (`/api/etf-market`)：ETF 报价和估值、ETF 历史、自然年/月价格与 NAV 收益矩阵、QDII 基金、QDII 定期报告持仓
 - `wishes_bp` (`/api/wishes`)：验证码、心愿提交和管理
@@ -127,9 +130,9 @@ GlobalAssetHistory 是 Flask + 原生前端实现的金融数据分析站点，�
 
 ### 前端
 
-- `frontend/price-change.html`：主页面、各功能 Tab 和知识文章内容
+- `frontend/price-change.html`：主页面、各功能 Tab 和知识文章内容（样式与路由脚本分别外置至 `css/price-change.css`、`js/page-init.js`、`js/page-router.js`）
 - `frontend/etf-market.html`：ETF 市场独立页面
-- `frontend/css/app.css`：共享样式
+- `frontend/css/app.css`、`frontend/css/price-change.css`：共享样式与主页面样式
 - `frontend/js/api.js`：同源 API 常量，`API_BASE = ""`
 - `frontend/js/i18n.js`：语言切换
 - `frontend/js/feature-updates.js`：按配置版本展示一次性功能更新通知
@@ -158,7 +161,8 @@ GlobalAssetHistory 是 Flask + 原生前端实现的金融数据分析站点，�
 | 场外 QDII | `/qdii-funds` | `qdii-funds.js` | `/api/etf-market/qdii-funds`、`qdii-funds/<code>/holdings` |
 | VIX/VXN | `/vix` | `vix-chart.js` | `vix-comparison`、`fear-threshold-stats` |
 | 汇率损失 | `/exchange-loss` | `exchange-loss.js`、`fx-calculator.js` | `exchange-loss`、`exchange-rates` |
-| 数据科普 | `/knowledge/...`、`/us-etf/...` | `price-change.html` 内嵌文章和路由映射 | 专题 CSV 接口（部分文章） |
+| 数据科普 | `/knowledge/...`、`/us-etf/...` | `price-change.html` 内嵌文章和路由映射 | 专题 CSV 接口、`.md` 纯净视图 |
+| 核心标的库 | `/assets`、`/assets/<symbol>` | `backend/seo_assets.py` | 复用日线缓存快照（无冷请求阻塞） |
 | 心愿墙 | `/wishes` | `wishes.js` | `/api/wishes` |
 
 不要引入 React/Vue 或构建工具，除非用户明确要求进行架构迁移。新增图表应延续现有 SVG 风格，并注意移动端和深浅色主题。
@@ -212,7 +216,7 @@ Flask 会根据请求语言和路径动态替换：
 
 `price-change.html` 是统一内容源，但 Flask 响应必须通过 `seo_rendering.py` 按路由裁剪，避免每个 URL 输出全部 Tab、双语文章和无关脚本。每个公开页面应有且仅有一个页面级 H1；品牌名称使用 `.site-brand-name`。工具页将当前激活 Tab 渲染为 H1，知识文章将当前文章子 Tab（VIX 专题为一级 Tab）渲染为 H1；不要为 SEO 另加占空间的标题卡、作者日期或说明块。邀请链接仍需保留 `rel="sponsored nofollow"` 关系标记。
 
-公开、可引用的数据集放在 `/datasets/*`，不要放在被 `robots.txt` 整体屏蔽的 `/api/*` 下；兼容旧 API 路径时可同时注册别名。机器发现入口由 `/llms.txt` 提供，新增该类动态资源时必须同步 `vercel.json`。
+公开、可引用的数据集放在 `/datasets/*`（目录见 `/datasets/index.json`），不要放在被 `robots.txt` 整体屏蔽的 `/api/*` 下；兼容旧 API 路径时可同时注册别名。机器发现入口由 `/llms.txt`、`/llms-full.txt` 和文章 `.md` 端点提供，新增该类动态资源时必须同步 `vercel.json`。
 
 旧知识路径保留兼容，但必须 canonical 到新路径并保持 `noindex,follow`。新增知识文章、专题 ETF 页面或可索引工具需同步处理：
 

@@ -1202,5 +1202,29 @@
     "statsDown": "只下跌",
     "statsAvg": "平均",
     "statsWeighted": "加權平均"
+  },
+  "footer": {
+    "toolsTitle": "核心工具",
+    "etfMarket": "A股ETF即時行情與費率",
+    "qqqCalc": "QQQ 收益計算器",
+    "crashStats": "暴跌統計",
+    "vixIndex": "美股恐慌指數 VIX/VXN",
+    "exchangeLoss": "匯率損失與換算",
+    "qdiiFunds": "場外 QDII 基金追蹤",
+    "dataDownload": "歷史資料下載",
+    "researchTitle": "研究與科普",
+    "vixStudy": "VIX/VXN 買入訊號研究",
+    "spyVolatility": "SPY 劇烈波動全史",
+    "chinaSp500": "中國版標普500對比",
+    "nasdaqGuide": "納指 ETF 指南",
+    "qqqmHoldings": "QQQM 持倉與配置",
+    "dramHoldings": "DRAM 持倉與 CSV",
+    "tqqqCsv": "TQQQ 歷史價格 CSV",
+    "glossary": "金融術語表",
+    "assetsTitle": "核心標的庫",
+    "allAssets": "全部 24 個核心標的",
+    "dataTitle": "開放資料與機器發現",
+    "datasetsJson": "資料集目錄 (JSON)",
+    "disclaimer": "本站內容僅用於資料統計與投資科普參考，不構成任何個人化投資建議。"
   }
 }

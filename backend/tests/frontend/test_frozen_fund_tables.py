@@ -62,8 +62,9 @@ def test_qdii_freeze_pane_uses_viewport_height_and_mobile_layout():
     assert 'addEventListener("wheel", handleQdiiFreezeWheel, { passive: false })' in script
     assert "max-height: calc(100dvh - 96px);" in css
     assert "max-height: calc(100dvh - 76px);" in css
-    assert "#tab-qdii-funds .pc-monthly-header" in page
-    assert ".qdii-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }" in page
+    page_css = _source("frontend/css/price-change.css")
+    assert "#tab-qdii-funds .pc-monthly-header" in page_css
+    assert ".qdii-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }" in page_css
 
 
 def test_qdii_route_renders_table_and_guide():

@@ -198,9 +198,10 @@ def test_symbol_inputs_use_remote_company_name_search_with_local_fallback():
     assert "公司名称或代码" in zh_locale["download"]["symbolSearchHint"]
     assert "company name or symbol" in en_locale["download"]["symbolSearchHint"].lower()
 
-    style_start = page.index("\n        .pc-ac-item {\n")
-    style_end = page.index("\n        }", style_start)
-    autocomplete_style = page[style_start:style_end]
+    page_css = _source("frontend/css/price-change.css")
+    style_start = page_css.index("\n        .pc-ac-item {\n")
+    style_end = page_css.index("\n        }", style_start)
+    autocomplete_style = page_css[style_start:style_end]
     for rule in (
         "border: 0",
         "appearance: none",
@@ -255,8 +256,9 @@ def test_data_download_supports_hk_and_global_stocks():
     assert 'value="hk_stock" data-i18n="yearly.assetTypeHkStock"' in page
     assert 'value="global_stock" data-i18n="download.assetTypeGlobalStock"' in page
     assert 'id="downloadGlobalSymbolSelect"' in page
-    assert "#tab-download .control-group" in page
-    assert "flex-wrap: wrap;" in page
+    page_css = _source("frontend/css/price-change.css")
+    assert "#tab-download .control-group" in page_css
+    assert "flex-wrap: wrap;" in page_css
     assert page.count('<option value=') >= 30
     for symbol in ("7203.T", "005930.KS", "2330.TW", "ASML.AS", "2222.SR"):
         assert f'value="{symbol}"' in page

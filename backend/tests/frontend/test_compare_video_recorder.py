@@ -47,8 +47,9 @@ def test_compare_recorder_uses_offscreen_canvas_and_native_mediarecorder():
     assert "BT_RECORD_PORTRAIT_H = 1920" in script
     assert "BT_RECORD_LANDSCAPE_W = 1920" in script
     assert "BT_RECORD_LANDSCAPE_H = 1080" in script
-    assert '#btCompareChart[data-orientation="portrait"]' in page
-    assert '#btCompareChart[data-orientation="landscape"]' in page
+    styles = _source("frontend/css/price-change.css")
+    assert '#btCompareChart[data-orientation="portrait"]' in styles
+    assert '#btCompareChart[data-orientation="landscape"]' in styles
 
     # Native capture path: no canvas-to-video library, no backend.
     for token in (
