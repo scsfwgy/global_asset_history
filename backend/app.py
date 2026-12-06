@@ -22,7 +22,7 @@ from flask_cors import CORS
 from routes.price_change import price_change_bp
 from routes.wishes import wishes_bp
 from routes.etf_market import etf_market_bp
-from service import visitor_geo, visitor_stats
+from service import traffic_diagnostics, visitor_geo, visitor_stats
 from service.tools24_release import get_release as get_tools24_release
 from service.tools24_release import set_release as set_tools24_release
 from service.price_change.config import get_site_base_url
@@ -1981,6 +1981,8 @@ def diag():
 @app.route("/api/visits")
 def visits():
     """Read current visit count without incrementing."""
+    if request.args.get('diagnostics') == '1':
+        return jsonify(visit_token=traffic_diagnostics.issue_token(request)), 200, {'Cache-Control': 'no-store'}
     if cache_store.is_enabled():
         result = cache_store.cache_get(_VISIT_KEY)
         if result is not None:
@@ -1996,15 +1998,21 @@ def visits():
 @app.route("/api/visits/increment", methods=["POST"])
 def visits_increment():
     """Increment visit count and return new value."""
-    body = request.get_json(silent=True) or {}
+    body = request.get_json(silent=True)
+    body = body if isinstance(body, dict) else {}
+    initial_tab = str(body.get("tab", "")).strip()
+    if initial_tab not in _VALID_TABS:
+        initial_tab = ""
+    retry = traffic_diagnostics.record_visit(request, body, initial_tab)
+    if retry:
+        return jsonify(ok=False, error={'code': 'traffic_banned', 'message': 'Visit counting temporarily suspended'}), 429, {
+            'Retry-After': str(retry), 'Cache-Control': 'no-store',
+        }
     visitor_stats.record_language_visit(
         _hash_anonymous_id(body.get("anonymous_id")),
         body.get("site_language"),
         body.get("device_language"),
     )
-    initial_tab = str(body.get("tab", "")).strip()
-    if initial_tab not in _VALID_TABS:
-        initial_tab = ""
     if cache_store.is_enabled():
         count = cache_store.cache_incr(_VISIT_KEY)
         if count is not None:
@@ -2125,6 +2133,23 @@ def admin_stats():
     return stats_dashboard(for_admin_api=True)
 
 
+@app.post('/api/admin/traffic-ban')
+def admin_traffic_ban():
+    headers = {'Cache-Control': 'no-store'}
+    token = traffic_diagnostics.ban_token()
+    if not token or not hmac.compare_digest(request.headers.get('Authorization', '').encode(), f'Bearer {token}'.encode()):
+        return jsonify(ok=False, error={'code': 'unauthorized', 'message': 'Unauthorized'}), 401, headers
+    request.max_content_length = 4096
+    data = request.get_json(silent=True)
+    try:
+        expires = traffic_diagnostics.manual_ban(data.get('target') if isinstance(data, dict) else None)
+    except ValueError:
+        return jsonify(ok=False, error={'code': 'invalid_target', 'message': 'Invalid or expired ban target'}), 400, headers
+    except RuntimeError:
+        return jsonify(ok=False, error={'code': 'storage_unavailable', 'message': 'Ban storage unavailable'}), 503, headers
+    return jsonify(ok=True, data={'blockedUntil': expires}), 200, headers
+
+
 @app.get('/api/stats')
 def stats_legacy():
     return redirect('https://www.tools24.uk/admin/sites?source=globalassets', code=302)
@@ -2182,6 +2207,7 @@ def stats_dashboard(for_admin_api=True):
                  "share": round(int(value) / sum(int(v) for v in values.values()) * 100, 1) if sum(int(v) for v in values.values()) else 0}
                 for name, value in sorted(values.items(), key=lambda item: int(item[1]), reverse=True)
             ]}
+        traffic = traffic_diagnostics.admin_sections()
         return jsonify({"ok": True, "data": {
             "schemaVersion": 1, "source": "globalassets",
             "generatedAt": datetime.now(timezone.utc).isoformat(),
@@ -2195,7 +2221,7 @@ def stats_dashboard(for_admin_api=True):
                 {"label": "栏目总访问", "value": sum(int(v) for v in tab_stats.values())},
                 {"label": "广告与外链总点击", "value": sum(int(v) for v in ad_stats.values())},
                 {"label": "设置操作总数", "value": sum(int(v) for v in settings_actions.values())},
-            ],
+            ] + traffic['metrics'],
             "dailyUsers": user_series,
             "geo": visitor_geo.periods(),
             "breakdowns": [breakdown("栏目访问 · 累计", tab_stats),
@@ -2203,11 +2229,12 @@ def stats_dashboard(for_admin_api=True):
                            breakdown("设置操作 · 累计", settings_actions),
                            breakdown("网站使用语言 · 累计唯一访客", language_stats["site_language"]),
                            breakdown("设备语言 · 累计唯一访客", language_stats["device_language"]),
-                           breakdown("旧 Tools24 下载站 · 历史累计", tools24_stats)],
+                           breakdown("旧 Tools24 下载站 · 历史累计", tools24_stats)] + traffic['breakdowns'],
+            "records": traffic['records'],
             "notes": ["访客按匿名 UUID 每日去重；用户天次为每日访客之和，不是月活。",
                       "地区分布只计入带网络国家码的新日访客。日是今天；周、月是近 7、30 个自然日的用户天次之和，不是周活或月活。上线前的访问没有国家。",
                       "占比为各分组计数之和中的比例；语言分组可重叠，不能相加作为总人数。旧 Tools24 计数不代表新版官网统计。",
-                      "本地降级数据不代表跨实例完整统计。"],
+                      "本地降级数据不代表跨实例完整统计。"] + traffic['notes'],
         }}), 200, {"Cache-Control": "no-store"}
 
 _LINK_CLICKS_PATH = Path("/tmp/link_clicks.json") if os.path.exists("/tmp") else \

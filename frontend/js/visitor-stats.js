@@ -21,12 +21,22 @@
     return id;
   }
 
-  window.gahRecordVisit = function (tab) {
+  window.gahRecordVisit = async function (tab) {
+    var visitToken = null;
+    var controller = new AbortController();
+    var proofTimeout = setTimeout(function () { controller.abort(); }, 1500);
+    try {
+      var proofResponse = await fetch("/api/visits?diagnostics=1", { cache: "no-store", signal: controller.signal });
+      if (proofResponse.ok) visitToken = (await proofResponse.json()).visit_token || null;
+    } catch (_) { /* Unavailable diagnostics still allow visit counting. */ }
+    finally { clearTimeout(proofTimeout); }
     return fetch("/api/visits/increment", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         anonymous_id: getAnonymousId(),
+        visit_token: visitToken,
+        webdriver: navigator.webdriver === true,
         tab: tab || "",
         site_language: typeof window.__lang === "function" ? window.__lang() : "zh-CN",
         device_language: navigator.language || ""

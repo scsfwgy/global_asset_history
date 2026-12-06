@@ -197,6 +197,8 @@ PORT=8080 ./start.sh debug
 - `SITE_URL`：SEO 绝对站点地址
 - `WISH_ADMIN_TOKEN`：心愿管理鉴权
 - `STATS_READ_TOKEN`：HomeTools `/api/admin/stats` 统计读取及 `/api/admin/config/<kind>` 通知配置 GET/PUT 的 Bearer Token，不接受 URL 参数
+- `TELEMETRY_DIAGNOSTIC_SECRET`：可选的匿名访问诊断密钥，默认复用 `STATS_READ_TOKEN`，样本保留近 7 个 UTC 自然日。
+- `TELEMETRY_BAN_TOKEN`：独立于统计读取与通知配置的手动封禁 Bearer 密钥，对应 HomeTools `GLOBALASSETS_TRAFFIC_BAN_TOKEN`。Redis 保存有效 30 分钟的匿名网络封禁，访问计数接口返回 429。
 - `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN`：首选共享缓存变量
 - `KV_REST_API_URL` / `KV_REST_API_TOKEN`：兼容变量
 
