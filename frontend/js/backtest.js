@@ -119,7 +119,7 @@ function getBacktestSampleSize() {
 
 function getBacktestAnimMs() {
   const raw = parseFloat(btAnimSeconds?.value);
-  if (!Number.isFinite(raw) || raw < 0) return 5000;
+  if (!Number.isFinite(raw) || raw < 0) return 0;
   return raw * 1000;
 }
 
@@ -561,6 +561,8 @@ function populateBacktestOptions() {
 }
 
 function showBacktestLoading() {
+  $("btPressure").hidden = true;
+  $("btAssetActions").replaceChildren();
   if (btResult) btResult.style.display = "";
   if (btWrap) btWrap.style.display = "";
   const loading = $("btLoading");
@@ -875,7 +877,7 @@ function renderBtChart(equityCurve, displayLabel) {
   const sampledCurve = sampleEvenly(equityCurve, getBacktestSampleSize());
   const hasTarget = sampledCurve.some((row) => row.target != null && Number.isFinite(Number(row.target)));
 
-  // Live header row: currency, date range, and the three amounts that roll up with the reveal.
+  // Live header row: currency, date range, and final amounts independent of chart playback.
   const liveEl = document.getElementById("btLiveData");
   const lastRow = sampledCurve[sampledCurve.length - 1];
   const liveTarget = lastRow ? {
@@ -902,9 +904,9 @@ function renderBtChart(equityCurve, displayLabel) {
         </span>
         <span class="bt-live-static">${escapeHtml(staticLabel)}</span>
         <span class="bt-live-range">${escapeHtml(sampledCurve[0].date)} ~ ${escapeHtml(lastRow.date)}</span>
-        <span class="bt-live-item"><span class="bt-live-label">${__("backtest.totalAssets")}</span><b id="btLiveAsset" class="bt-live-val">${formatBtMoney(0)}</b></span>
-        <span class="bt-live-item"><span class="bt-live-label">${__("backtest.totalInvested")}</span><b id="btLiveInvested" class="bt-live-val">${formatBtMoney(0)}</b></span>
-        <span class="bt-live-item"><span class="bt-live-label">${__("backtest.totalReturn")}</span><b id="btLiveProfit" class="bt-live-val ${profitClass}">${formatBtMoney(0, true)}</b></span>
+        <span class="bt-live-item"><span class="bt-live-label">${__("backtest.totalAssets")}</span><b id="btLiveAsset" class="bt-live-val">${formatBtMoney(liveTarget.value)}</b></span>
+        <span class="bt-live-item"><span class="bt-live-label">${__("backtest.totalInvested")}</span><b id="btLiveInvested" class="bt-live-val">${formatBtMoney(liveTarget.invested)}</b></span>
+        <span class="bt-live-item"><span class="bt-live-label">${__("backtest.totalReturn")}</span><b id="btLiveProfit" class="bt-live-val ${profitClass}">${formatBtMoney(liveTarget.profit, true)}</b></span>
       `;
       liveEl.querySelectorAll(".bt-legend-chip").forEach((chip) => {
         const series = chip.dataset.series;
@@ -1130,15 +1132,6 @@ function renderBtChart(equityCurve, displayLabel) {
   });
 
   const durationMs = getBacktestAnimMs();
-  const setLive = (progress) => {
-    if (!liveTarget) return;
-    const assetEl = document.getElementById("btLiveAsset");
-    const investedEl = document.getElementById("btLiveInvested");
-    const profitEl = document.getElementById("btLiveProfit");
-    if (assetEl) assetEl.textContent = formatBtMoney(liveTarget.value * progress);
-    if (investedEl) investedEl.textContent = formatBtMoney(liveTarget.invested * progress);
-    if (profitEl) profitEl.textContent = formatBtMoney(liveTarget.profit * progress, true);
-  };
   // Ride the pulsing dots on the reveal frontier, smoothly interpolated along the curves.
   const movePulse = (progress) => {
     const revealX = W * progress;
@@ -1162,49 +1155,21 @@ function renderBtChart(equityCurve, displayLabel) {
   if (revealRect) {
     if (durationMs <= 0) {
       revealRect.setAttribute("width", String(W));
-      setLive(1);
       movePulse(1);
     } else {
       revealRect.setAttribute("width", "0");
       const start = performance.now();
       const tick = (now) => {
         const progress = Math.max(0, Math.min((now - start) / durationMs, 1));
-        // Linear: curve, live numbers, and dots move at one steady pace and finish together.
+        if (!revealRect.isConnected) return;
+        // Linear: curve and dots move at one steady pace and finish together.
         revealRect.setAttribute("width", String(W * progress));
-        setLive(progress);
         movePulse(progress);
         if (progress < 1) requestAnimationFrame(tick);
       };
       requestAnimationFrame(tick);
     }
   }
-}
-
-// Count-up animation for the summary values, synced with the chart reveal duration.
-const BT_ANIM_FORMATTERS = {
-  money: (v) => formatBtMoney(v),
-  moneySigned: (v) => formatBtMoney(v, true),
-  pct: (v) => (v >= 0 ? "+" : "") + v.toFixed(2) + "%",
-  int: (v) => formatBtNumber(Math.round(v), 0),
-};
-
-function animateBtSummary(durationMs) {
-  const vals = btSummary.querySelectorAll("[data-anim]");
-  if (!vals.length) return;
-  const targets = Array.from(vals, (el) => Number(el.dataset.value) || 0);
-  const format = (el, v) => BT_ANIM_FORMATTERS[el.dataset.anim](v);
-  if (durationMs <= 0) {
-    vals.forEach((el, i) => { el.textContent = format(el, targets[i]); });
-    return;
-  }
-  const start = performance.now();
-  const tick = (now) => {
-    const progress = Math.min((now - start) / durationMs, 1);
-    const eased = 1 - Math.pow(1 - progress, 3); // easeOutCubic decelerating roll
-    vals.forEach((el, i) => { el.textContent = format(el, targets[i] * eased); });
-    if (progress < 1) requestAnimationFrame(tick);
-  };
-  requestAnimationFrame(tick);
 }
 
 function renderPortfolioHoldings(result) {
@@ -1294,6 +1259,30 @@ function renderBacktestNotice(result) {
   }
 }
 
+function renderPressure(p) {
+  const wrap = $("btPressure");
+  wrap.hidden = !p;
+  if (!p) return;
+  const t = (key, params) => __("research." + key, params);
+  const days = row => t("days", {n: row.days});
+  const range = row => row?.start ? row.start + " → " + row.end : "";
+  const pct = n => n.toFixed(2) + "%";
+  const metrics = [
+    ["lossRun", days(p.longest_loss), range(p.longest_loss)],
+    ["shortfall", formatBtMoney(p.min_profit, true), p.min_profit_date, p.min_profit < 0],
+    ["costLoss", pct(p.min_return_pct), p.min_return_date, p.min_return_pct < 0],
+    ["cashNeed", formatBtMoney(p.max_contribution), p.max_month],
+    ["underwater", pct(p.underwater_pct), t("observations", {n: p.observations})],
+    ["below", days(p.longest_underwater), range(p.longest_underwater)],
+    ["flat", days(p.longest_without_high), range(p.longest_without_high)],
+    ["worstYear", p.worst_year ? pct(p.worst_year.pct) : "—", range(p.worst_year) || t("short"), p.worst_year?.pct < 0],
+  ];
+  wrap.innerHTML = '<h2 class="pd-analysis-title">' + t("pressure") + '</h2><div class="research-stats">'
+    + metrics.map(([label, value, note, negative]) => '<div><span>' + t(label) + '</span><b class="'
+      + (negative ? 'negative' : '') + '">' + escapeHtml(value) + '</b><small>' + escapeHtml(note || "").replaceAll("-", "‑") + '</small></div>').join("")
+    + '</div><details class="research-note"><summary>' + t("method") + '</summary><p>' + t("pressureNote") + '</p></details>';
+}
+
 function renderBacktestResult(symbol, result) {
   _btLastResult = result;
   syncBacktestCurrency(result.type, result.currency);
@@ -1339,37 +1328,41 @@ function renderBacktestResult(symbol, result) {
   btSummary.innerHTML = `
     <div class="pc-bt-summary-item">
       <div class="pc-bt-summary-label">${__("backtest.finalAssets")}</div>
-      <div class="pc-bt-summary-val ${profit >= 0 ? "bt-val-positive" : "bt-val-negative"}" data-anim="money" data-value="${animFinal}">${formatBtMoney(animFinal)}</div>
+      <div class="pc-bt-summary-val ${profit >= 0 ? "bt-val-positive" : "bt-val-negative"}">${formatBtMoney(animFinal)}</div>
       <div class="pc-bt-summary-note">${__("backtest.finalAssetsNote", { symbol: escapeHtml(symbol) })}</div>
     </div>
     <div class="pc-bt-summary-item">
       <div class="pc-bt-summary-label">${investedLabel}</div>
-      <div class="pc-bt-summary-val" data-anim="money" data-value="${animInvested}">${formatBtMoney(animInvested)}</div>
+      <div class="pc-bt-summary-val">${formatBtMoney(animInvested)}</div>
       <div class="pc-bt-summary-note">${escapeHtml(investedNote)}</div>
     </div>
     <div class="pc-bt-summary-item">
       <div class="pc-bt-summary-label">${__("backtest.profitAmount")}</div>
-      <div class="pc-bt-summary-val ${profit >= 0 ? "bt-val-positive" : "bt-val-negative"}" data-anim="moneySigned" data-value="${profit}">${formatBtMoney(profit, true)}</div>
+      <div class="pc-bt-summary-val ${profit >= 0 ? "bt-val-positive" : "bt-val-negative"}">${formatBtMoney(profit, true)}</div>
       <div class="pc-bt-summary-note">${__("backtest.profitAmountNote")}</div>
     </div>
     <div class="pc-bt-summary-item">
       <div class="pc-bt-summary-label">${__("backtest.totalReturnRate")}</div>
-      <div class="pc-bt-summary-val ${returnPct >= 0 ? "bt-val-positive" : "bt-val-negative"}" data-anim="pct" data-value="${returnPct}">${returnPct >= 0 ? "+" : ""}${returnPct.toFixed(2)}%</div>
+      <div class="pc-bt-summary-val ${returnPct >= 0 ? "bt-val-positive" : "bt-val-negative"}">${returnPct >= 0 ? "+" : ""}${returnPct.toFixed(2)}%</div>
       <div class="pc-bt-summary-note">${escapeHtml(returnRateNote)}</div>
     </div>
     <div class="pc-bt-summary-item">
       <div class="pc-bt-summary-label has-tip" title="${__("backtest.irrTooltip")}">${__("backtest.irrAnnualized")}</div>
-      <div class="pc-bt-summary-val ${annualizedReturnPct >= 0 ? "bt-val-positive" : "bt-val-negative"}" data-anim="pct" data-value="${annualizedReturnPct}">${annualizedReturnPct >= 0 ? "+" : ""}${annualizedReturnPct.toFixed(2)}%</div>
+      <div class="pc-bt-summary-val ${annualizedReturnPct >= 0 ? "bt-val-positive" : "bt-val-negative"}">${annualizedReturnPct >= 0 ? "+" : ""}${annualizedReturnPct.toFixed(2)}%</div>
       <div class="pc-bt-summary-note">${__("backtest.irrNote")}</div>
     </div>
     <div class="pc-bt-summary-item">
       <div class="pc-bt-summary-label">${__("backtest.tradeCount")}</div>
-      <div class="pc-bt-summary-val" data-anim="int" data-value="${animTradeCount}">${formatBtNumber(animTradeCount, 0)}</div>
+      <div class="pc-bt-summary-val">${formatBtNumber(animTradeCount, 0)}</div>
       <div class="pc-bt-summary-note">${escapeHtml(tradeNote)}</div>
     </div>
   `;
-  animateBtSummary(getBacktestAnimMs());
 
+
+  renderPressure(summary.pressure);
+  const actions = $("btAssetActions");
+  actions.replaceChildren();
+  if (result.target_mode !== "portfolio") gahResearch.actions(actions, result, null, result.start_date, result.end_date);
   renderPortfolioHoldings(result);
 
   const isPortfolio = result.target_mode === "portfolio";
@@ -1649,6 +1642,9 @@ function syncRestoredBacktestParameters() {
 
 function initBacktestParameterPersistence() {
   restoreBacktestParameters();
+  if (gahResearch.apply(btSymbolInput, btTypeSelect, btStartDate, btEndDate)) {
+    $("pcBtTargetMode").value = "single";
+  }
   syncRestoredBacktestParameters();
   var panel = document.getElementById("pcBacktest");
   if (!panel) return;

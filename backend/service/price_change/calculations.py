@@ -585,6 +585,7 @@ def _simulate_single_backtest(
             "hold_count": hold_count,
             "rebalance_count": 0,
             "last_price": round(last_price, 6),
+            "pressure": _holding_pressure(equity_curve, cashflows, [price for _, price in price_points]),
         },
         "cashflows": cashflows,
         "equity_curve": equity_curve,
@@ -704,6 +705,7 @@ def _simulate_portfolio_backtest(
     irr_cashflows: List[Tuple[date, float]] = []
     equity_curve: List[dict] = []
 
+    levels = []
     unit_index = 100.0
     prev_close_value = 0.0
 
@@ -868,6 +870,7 @@ def _simulate_portfolio_backtest(
         }
         if clean_strategy == "vca":
             pt["target"] = round(target_value, 2)
+        levels.append(unit_index)
         equity_curve.append(pt)
 
     last_date = union_dates[-1]
@@ -918,9 +921,80 @@ def _simulate_portfolio_backtest(
             "hold_count": hold_count,
             "rebalance_count": rebalance_count,
             "last_price": round(unit_index, 4),
+            "pressure": _holding_pressure(equity_curve, cashflows, levels),
         },
         "cashflows": cashflows,
         "equity_curve": equity_curve,
     }
 
 
+
+def _holding_pressure(curve, cashflows, levels):
+    """Separate cash shortfalls from flow-neutral, close-to-close performance."""
+    monthly = {}
+    first = None
+    for row in cashflows:
+        if row["amount"] <= 0 or row["kind"] == "rebalance":
+            continue
+        first = first or row["date"]
+        month = row["date"][:7]
+        monthly[month] = monthly.get(month, 0) + row["amount"]
+    if first is None:
+        return None
+
+    peak = 0
+    worst_year = None
+    prior = underwater = count = 0
+    min_profit = min_rate = 0
+    min_day = rate_day = None
+    runs = {"loss": 0, "below": 0, "flat": 0}
+    longest = {key: {"days": 0, "start": None, "end": None} for key in runs}
+    for i, (point, level) in enumerate(zip(curve, levels)):
+        day = point["date"]
+        if day < first:
+            prior = i + 1
+            continue
+        count += 1
+        cost = point["invested"]
+        profit = round(point["value"] - cost, 2)
+        if profit < min_profit:
+            min_profit, min_day = profit, day
+        if cost > 0 and profit / cost < min_rate:
+            min_rate, rate_day = profit / cost, day
+
+        underwater += int(level < peak)
+        for key, condition in (("loss", profit < 0), ("below", level < peak), ("flat", level <= peak)):
+            runs[key] = runs[key] + 1 if condition else 0
+            if runs[key] > longest[key]["days"]:
+                longest[key] = {
+                    "days": runs[key], "start": curve[i + 1 - runs[key]]["date"], "end": day,
+                }
+        peak = max(peak, level)
+        end = date.fromisoformat(day)
+        try:
+            target = end.replace(year=end.year - 1)
+        except ValueError:
+            target = end.replace(year=end.year - 1, day=28)
+        if target.isoformat() < first:
+            continue
+        while prior < i and curve[prior]["date"] < target.isoformat():
+            prior += 1
+        start = curve[prior]["date"]
+        if prior == i or levels[prior] <= 0 or (date.fromisoformat(start) - target).days > 10:
+            continue
+        change = (level / levels[prior] - 1) * 100
+        if worst_year is None or change < worst_year["pct"]:
+            worst_year = {"pct": change, "start": start, "end": day}
+    if not count:
+        return None
+    if worst_year:
+        worst_year["pct"] = round(worst_year["pct"], 2)
+    month = max(monthly, key=monthly.get)
+    return {
+        "observations": count, "longest_loss": longest["loss"],
+        "min_profit": min_profit, "min_profit_date": min_day,
+        "min_return_pct": round(min_rate * 100, 2), "min_return_date": rate_day,
+        "underwater_pct": round(100 * underwater / count, 2),
+        "longest_underwater": longest["below"], "longest_without_high": longest["flat"],
+        "worst_year": worst_year, "max_month": month, "max_contribution": round(monthly[month], 2),
+    }

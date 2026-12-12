@@ -105,6 +105,7 @@
         restoreSymbolPreference();
         if (endInput) endInput.value = now.toISOString().slice(0, 10);
         if (startInput) startInput.value = defaultStart.toISOString().slice(0, 10);
+        gahResearch.apply(symbolInput, typeSelect, startInput, endInput);
         syncPeriodControls();
         var paramsToggle = document.getElementById("crashParamsToggle");
         if (paramsToggle) {
@@ -163,6 +164,7 @@
                 setLoading(false);
                 if (!res.ok || res.data.error) { showError(res.data.error || __("crash.requestFailed"), run); return; }
                 render(res.data);
+                gahResearch.actions(document.getElementById("crashAssetActions"), {symbol, type:assetType}, null, startDate, endDate);
                 if (typeof gahHistoryRecord === "function") {
                     gahHistoryRecord("gah_crash_history", { symbol: symbol, name: "", type: assetType });
                 }

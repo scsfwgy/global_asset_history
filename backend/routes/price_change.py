@@ -11,6 +11,8 @@ import time
 from flask import Blueprint, jsonify, request
 from service.price_change import cache_store
 from service.price_change.common import normalize_asset_symbol
+from service.price_change.config import coingecko_ids
+from service.price_change.crypto_trends import record_search, trending_symbols
 from service.price_change.fx import FX_CURRENCIES as _SHARED_FX_CURRENCIES
 from service.price_change.homepage_quotes import iso_time
 from service.price_change.fundamentals_history import (
@@ -21,6 +23,7 @@ from service.price_change.price_change_service import (
     _fetch_daily_series_cached,
     fetch_daily_returns,
     fetch_heatmap_data,
+    fetch_holding_period,
     fetch_return_detail,
     fetch_yearly_returns,
     fetch_monthly_returns,
@@ -60,10 +63,27 @@ def config():
     site = get_site_config()
     return jsonify({
         "presets": presets_list,
+        "crypto_symbols": list(coingecko_ids()),
         "color_range": color_range,
         "color_scheme": color_scheme,
         "site": site,
     })
+
+
+@price_change_bp.route("/crypto-trends", methods=["GET", "POST"])
+def crypto_trends():
+    if request.method == "POST":
+        body = request.get_json(silent=True)
+        if not isinstance(body, dict) or set(body) != {"symbol"} or not isinstance(body["symbol"], str):
+            return jsonify({"ok": False}), 400
+        symbol = body["symbol"].strip().upper()
+        if symbol not in coingecko_ids():
+            return jsonify({"ok": False}), 400
+        return jsonify({"ok": record_search(symbol)})
+
+    response = jsonify({"symbols": trending_symbols()})
+    response.headers["Cache-Control"] = "public, max-age=300, s-maxage=300"
+    return response
 
 
 @price_change_bp.route("/symbol-search", methods=["GET"])
@@ -307,6 +327,24 @@ def stock_compare():
         return jsonify({"error": str(e)}), 500
 
 
+@price_change_bp.route("/holding-period", methods=["POST"])
+def holding_period():
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict) or str(body.get("years", 5)) not in {"1", "3", "5", "10"}:
+        return jsonify({"error": "expected a holding period of 1, 3, 5 or 10 years"}), 400
+    symbol = str(body.get("symbol") or "").strip().upper()
+    benchmark = str(body.get("benchmark") or "").strip().upper()
+    if not all(re.fullmatch(r"[A-Z0-9.^=_&-]{1,30}", code) for code in [symbol, benchmark or symbol]):
+        return jsonify({"error": "invalid symbol"}), 400
+    try:
+        return jsonify(fetch_holding_period(
+            symbol, str(body.get("type", "stock")).strip().lower(),
+            int(body.get("years", 5)), benchmark,
+        ))
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+
+
 @price_change_bp.route("/history-download", methods=["POST"])
 def history_download():
     """Return date-bounded price history as a JSON collection."""
@@ -320,7 +358,8 @@ def history_download():
         return jsonify({"error": "symbol, start_date and end_date are required"}), 400
 
     try:
-        return jsonify(fetch_price_history(symbol, asset_type, period, start_date, end_date))
+        options = {"basis": str(body["basis"])} if "basis" in body else {}
+        return jsonify(fetch_price_history(symbol, asset_type, period, start_date, end_date, **options))
     except ValueError as e:
         return jsonify({"error": str(e)}), 400
     except Exception as e:

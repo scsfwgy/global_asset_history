@@ -34,6 +34,7 @@
     return {
       symbol: ($("downloadSymbolInput")?.value || "").trim().toUpperCase(),
       type: $("downloadTypeSelect")?.value || "crypto",
+      basis: $("downloadBasis").disabled ? "adjusted" : $("downloadBasis").value,
       period: $("downloadPeriodSelect")?.value || "daily",
       start_date: $("downloadStartDate")?.value || "",
       end_date: $("downloadEndDate")?.value || "",
@@ -68,6 +69,7 @@
     var limits = { "1m": 7, "5m": 60, "1h": 730, "4h": 730 };
     var period = $("downloadPeriodSelect").value;
     var maxDays = limits[period];
+    syncBasis();
     if (!maxDays || !$("downloadEndDate").value) return;
     var end = new Date($("downloadEndDate").value + "T00:00:00");
     var earliest = new Date(end.getFullYear(), end.getMonth(), end.getDate() - maxDays + 1);
@@ -77,7 +79,18 @@
     }
   }
 
+  function syncBasis() {
+    var basis = $("downloadBasis");
+    var single = ["crypto", "cn_stock"].includes($("downloadTypeSelect").value)
+      || ["1m", "5m", "1h", "4h"].includes($("downloadPeriodSelect").value);
+    if (single && !basis.disabled) basis.dataset.choice = basis.value;
+    if (single) basis.value = "source";
+    else if (basis.disabled) basis.value = basis.dataset.choice || "adjusted";
+    basis.disabled = single;
+  }
+
   function syncAssetTypeControls() {
+    syncBasis();
     var isGlobal = $("downloadTypeSelect")?.value === "global_stock";
     var popular = $("downloadGlobalSymbolSelect");
     var hint = $("downloadGlobalHint");
@@ -95,7 +108,7 @@
         symbol: result.symbol,
         period: result.period,
         count: result.count,
-      });
+      }) + " · " + __("research." + result.basis);
     }
     if ($("downloadPreview")) {
       var preview = Object.assign({}, result, { data: (result.data || []).slice(0, 20) });
@@ -122,6 +135,7 @@
       var result = await response.json().catch(function () { return {}; });
       if (!response.ok) throw new Error(result.error || "HTTP " + response.status);
       render(result);
+      gahResearch.actions($("downloadAssetActions"), result, null, result.start_date, result.end_date);
       if (typeof gahHistoryRecord === "function") {
         gahHistoryRecord("gah_download_history", {
           symbol: result.symbol || values.symbol,
@@ -172,6 +186,7 @@
     try {
       var saved = JSON.parse(localStorage.getItem(DOWNLOAD_STATE_STORAGE_KEY) || "null");
       if (saved) {
+        if (["raw", "adjusted", "both"].includes(saved.basis)) $("downloadBasis").value = saved.basis;
         if (typeof saved.symbol === "string" && saved.symbol.trim()) {
           $("downloadSymbolInput").value = saved.symbol.trim().toUpperCase().slice(0, 20);
         }
@@ -207,6 +222,13 @@
   function init() {
     if (!$("downloadPreviewBtn")) return;
     restoreState();
+    const linked = gahResearch.apply($("downloadSymbolInput"), $("downloadTypeSelect"), $("downloadStartDate"), $("downloadEndDate"));
+    if (linked) {
+      if (linked.start) $("downloadPeriodSelect").value = "daily";
+      $("downloadGlobalSymbolSelect").value = linked.symbol;
+      syncAssetTypeControls();
+    }
+    $("downloadBasis").addEventListener("change", saveState);
     $("downloadPreviewBtn").addEventListener("click", preview);
     $("downloadJsonBtn").addEventListener("click", downloadJson);
     $("downloadPeriodSelect").addEventListener("change", function () {

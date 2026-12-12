@@ -188,7 +188,13 @@ function hmSyncMarketControls() {
   _hmSizeBy = hmSizeBySel.value;
 }
 
+function updateHmFilterSummary() {
+  document.getElementById("hmFilterSummary").textContent = [hmMarketType, hmPeriod, hmSizeBySel]
+    .map(function (select) { return select.selectedOptions[0].textContent; }).join(" · ");
+}
+
 function saveHmFilters() {
+  updateHmFilterSummary();
   try {
     localStorage.setItem(HM_FILTER_STORAGE_KEY, JSON.stringify({
       market_type: hmMarketType.value,
@@ -726,18 +732,20 @@ function renderTreemap(result, animate) {
   svgParts.push('</svg>');
   hmTreemapSvg.innerHTML = svgParts.join("");
 
-  // Hover → HTML tooltip, Click → jump to yearly tab
+  // Hover → HTML tooltip, Click → open details
   for (var i = 0; i < rects.length; i++) {
     (function (idx) {
       var cell = hmTreemapSvg.querySelector("#hm-cell-" + idx);
       if (!cell) return;
       cell.addEventListener("mousemove", function (e) { hmShowTooltip(e, tooltipData[idx]); });
       cell.addEventListener("mouseleave", hmHideTooltip);
-      if (!isGlobalPreview) {
-        cell.addEventListener("click", function () { hmJumpToDetail(tooltipData[idx]); });
-      } else {
-        cell.style.cursor = "default";
-      }
+      cell.addEventListener("click", function () { hmJumpToDetail(tooltipData[idx], result.market_type); });
+      cell.setAttribute("role", "link");
+      cell.setAttribute("tabindex", "0");
+      cell.setAttribute("aria-label", tooltipData[idx].symbol);
+      cell.addEventListener("keydown", function (event) {
+        if (event.key === "Enter") hmJumpToDetail(tooltipData[idx], result.market_type);
+      });
     })(i);
   }
 
@@ -774,42 +782,13 @@ function hmTriggerBreathing(prepared) {
   });
 }
 
-// ─── Click → jump to detail tab and auto-load 2026 data ───
-
-function hmJumpToDetail(d) {
+// The server only includes the current tab. Navigate to a real detail URL.
+function hmJumpToDetail(d, marketType) {
   if (!d || !d.symbol) return;
-
-  // Korean indices: no reaction
-  if (d.symbol === '^KS11' || d.market === 'KR') return;
-
-  // Switch to detail tab (DOM toggle + URL update)
-  var allBtns = document.querySelectorAll('.tab-btn');
-  var allPanels = document.querySelectorAll('.tab-panel');
-  for (var i = 0; i < allBtns.length; i++) allBtns[i].classList.remove('active');
-  for (var j = 0; j < allPanels.length; j++) allPanels[j].classList.remove('active');
-  var detailBtn = document.querySelector('.tab-btn[data-tab="detail"]');
-  var detailPanel = document.getElementById('tab-detail');
-  if (detailBtn) detailBtn.classList.add('active');
-  if (detailPanel) detailPanel.classList.add('active');
-  try { history.pushState({ tab: 'detail' }, '', (window.__lang && __lang() === 'en' ? '/en' : '/zh') + '/detail'); } catch (_) {}
-
-  // Fill symbol, type, and year into the detail form
-  var symInput = document.getElementById('pdSymbolInput');
-  var typeSelect = document.getElementById('pdTypeSelect');
-  if (symInput) symInput.value = d.symbol.toUpperCase();
-  if (typeSelect) {
-    if (d.type === 'crypto') typeSelect.value = 'crypto';
-    else if (d.type === 'cn_stock') typeSelect.value = 'cn_stock';
-    else if (d.type === 'hk_stock') typeSelect.value = 'hk_stock';
-    else if (_hmLastData && _hmLastData.market_type === 'global_stock') typeSelect.value = 'global_stock';
-    else typeSelect.value = 'stock';
-  }
-  var yearSelect = document.getElementById('pdYearSelect');
-  if (yearSelect) yearSelect.value = '2026';
-
-  // Run the detail query
-  var queryBtn = document.getElementById('pdQueryBtn');
-  if (queryBtn) queryBtn.click();
+  var url = new URL(__langPath("/detail", __lang()), location.origin);
+  url.searchParams.set("symbol", d.symbol);
+  url.searchParams.set("type", marketType || d.type || "stock");
+  location.assign(url);
 }
 
 // ─── Tooltip ───
@@ -1042,6 +1021,7 @@ async function initHeatmap() {
   hmFilterToggle.addEventListener("click", function () {
     var isOpen = hmFilterPanel.style.display !== "none";
     hmFilterPanel.style.display = isOpen ? "none" : "block";
+    hmFilterToggle.setAttribute("aria-expanded", String(!isOpen));
     var arrow = hmFilterToggle.querySelector(".hm-filter-arrow");
     if (arrow) arrow.textContent = isOpen ? "▸" : "▾";
   });
@@ -1049,6 +1029,7 @@ async function initHeatmap() {
   restoreHmFilters();
   if (!hmPeriod.value) hmPeriod.value = "today";
   hmSyncMarketControls();
+  updateHmFilterSummary();
 
   hmRefreshBtn.addEventListener("click", function () {
     saveHmFilters();

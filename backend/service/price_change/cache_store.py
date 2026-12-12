@@ -152,14 +152,44 @@ def cache_hgetall(key: str, *, strict: bool = False) -> dict:
     """Get hash fields. Strict reads raise on failure instead of returning empty data.
     Upstash REST returns hash data as a flat list: [k1, v1, k2, v2, ...]."""
     result = _command(["HGETALL", _KEY_PREFIX + key])
+    try:
+        return _decode_hash(result)
+    except ValueError:
+        if strict:
+            raise RuntimeError("Redis hash read unavailable") from None
+        return {}
+
+
+def _decode_hash(result) -> dict:
     if isinstance(result, dict):
         return result
     if not isinstance(result, list) or len(result) % 2:
-        if strict:
-            raise RuntimeError("Redis hash read unavailable")
-        return {}
+        raise ValueError("Missing or invalid Redis hash")
     data = {}
     for i in range(0, len(result), 2):
         if i + 1 < len(result):
             data[result[i]] = result[i + 1]
     return data
+
+
+def cache_count_with_ttl(key: str, field: str, ttl_seconds: int) -> bool:
+    """Increment and expire together so a disconnected client cannot leave permanent keys."""
+    script = ("redis.call('HINCRBY', KEYS[1], ARGV[1], 1) "
+              "return redis.call('EXPIRE', KEYS[1], ARGV[2])")
+    return _command(["EVAL", script, "1", _KEY_PREFIX + key, field, str(ttl_seconds)]) == 1
+
+
+def cache_hashes(keys: List[str]) -> Optional[List[dict]]:
+    """Read several small hashes in one round trip. Never rank partial results."""
+    if not is_enabled():
+        return None
+    commands = [["HGETALL", _KEY_PREFIX + key] for key in keys]
+    try:
+        response = _session().post(_BASE_URL + "/pipeline", json=commands, timeout=_REST_TIMEOUT)
+        response.raise_for_status()
+        results = response.json()
+        if not isinstance(results, list) or len(results) != len(keys):
+            return None
+        return [_decode_hash(item["result"]) for item in results]
+    except (requests.RequestException, TypeError, ValueError, KeyError):
+        return None

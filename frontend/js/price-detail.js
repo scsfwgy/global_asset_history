@@ -1913,6 +1913,7 @@
       _pendingYear = "";
       renderSummary(result);
       renderQuality(result);
+      window.gahHolding({symbol: result.symbol || symbol, type: type, name: result.name || ""}, result.year);
       renderFundamentals(result);
       renderBarChart(result);
       if (result.mode === "daily") {

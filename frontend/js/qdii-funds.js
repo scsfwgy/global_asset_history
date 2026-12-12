@@ -580,6 +580,7 @@
     }
 
     function renderAll() {
+        if (!STATE.data) return;
         renderFilterOptions();
         updateSortHeaders();
         renderSummary();

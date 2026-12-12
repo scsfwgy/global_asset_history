@@ -119,8 +119,16 @@
                 </div>
             </div>
         </div>
+        <div class="header-search">
+            <button type="button" class="research-btn" id="researchOpen" aria-haspopup="dialog" aria-keyshortcuts="Meta+k Control+k" data-i18n-attr="aria-label|research.search" aria-label="搜索与自选">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>
+                <span class="research-open-text" data-i18n="research.trigger">搜索标的、币种或自选…</span>
+                <kbd>⌘ K</kbd>
+            </button>
+        </div>
         <div class="status">
             <div class="status-row">
+                <p id="vixHeaderLine" class="vix-header-line" style="display:none;"><span id="vixHeaderBadge" class="vix-header-badge has-tip"></span></p>
                 <div class="header-settings-wrap">
                     <button id="headerSettingsBtn" class="header-settings-btn" data-i18n-attr="title|nav.settings" data-i18n-attr-alt="aria-label|nav.settings" title="设置" aria-label="设置">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
@@ -174,7 +182,6 @@
                     </div>
                 </div>
             </div>
-            <p id="vixHeaderLine" class="vix-header-line" style="display:none;"><span id="vixHeaderBadge" class="vix-header-badge has-tip"></span></p>
             <a class="site-url" id="siteUrlLink" href="__SITE_BASE_URL__" target="_blank" rel="noopener noreferrer">__SITE_BASE_URL__</a>
         </div>
     </header>
@@ -249,11 +256,12 @@
             </div>
         </section>
         <!-- Collapsible filter bar -->
-        <div class="hm-filter-toggle" id="hmFilterToggle">
+        <button type="button" class="hm-filter-toggle" id="hmFilterToggle" aria-controls="hmFilterPanel" aria-expanded="false">
             <span class="hm-filter-icon"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg></span>
             <span data-i18n="heatmap.filters">筛选条件</span>
-            <span class="hm-filter-arrow">▸</span>
-        </div>
+            <span id="hmFilterSummary"></span>
+            <span class="hm-filter-arrow" aria-hidden="true">▸</span>
+        </button>
         <div class="hm-filter-panel" id="hmFilterPanel" style="display:none;">
             <div class="controls-bar" style="margin-bottom: 12px;">
                 <div class="control-group">
@@ -449,6 +457,32 @@
                 </div>
                 <div id="pdOverviewPanel">
                 <section class="pd-asset-header" id="pdAssetHeader"></section>
+                <div id="assetActions" class="research-row"></div>
+                <section id="holding" class="pd-analysis-section">
+                    <div class="research-row">
+                        <h2 class="pd-analysis-title" data-i18n="research.holding">持有期分析</h2>
+                        <div id="holdYears" class="research-row"></div>
+                        <label class="research-row"><span data-i18n="research.benchmark">同期对比</span>
+                            <select id="holdPeer" class="pc-type-select"></select>
+                        </label>
+                    </div>
+                    <div id="holdStatus" class="research-note" role="status"></div>
+                    <div id="holdResults" hidden>
+                        <div class="research-stats" id="holdStats"></div>
+                        <div class="hold-panel">
+                            <div class="research-row">
+                                <strong id="holdDates"></strong>
+                                <div id="holdJump" class="research-row"></div>
+                            </div>
+                            <input type="range" min="0" step="1" id="holdStart" data-i18n-attr="aria-label|research.entry" aria-label="买入月份">
+                            <div class="hold-ends research-note"><span id="holdFirst"></span><span data-i18n="research.entry">买入月份</span><span id="holdLast"></span></div>
+                            <table id="holdTable" aria-live="polite"></table>
+                            <div class="research-note" id="holdPath"></div>
+                            <div class="research-row" id="holdLinks"></div>
+                        </div>
+                        <details class="research-note"><summary data-i18n="research.method">统计口径</summary><p data-i18n="research.methodNote"></p></details>
+                    </div>
+                </section>
                 <p class="pd-return-basis-note" id="pdReturnBasisNote"></p>
                 <div class="pd-summary" id="pdSummary"></div>
                 <div class="pd-history-stats" id="pdHistoryStats"></div>
@@ -752,6 +786,13 @@
                         <option value="monthly" data-i18n="download.periodMonthly">月</option>
                         <option value="yearly" data-i18n="download.periodYearly">年</option>
                     </select>
+                    <label for="downloadBasis" data-i18n="research.basis">价格口径</label>
+                    <select id="downloadBasis" class="pc-type-select">
+                        <option value="adjusted" data-i18n="research.adjusted">复权 OHLC</option>
+                        <option value="raw" data-i18n="research.raw">原始 OHLC</option>
+                        <option value="both" data-i18n="research.both">原始 OHLC + 复权收盘价</option>
+                        <option value="source" disabled data-i18n="research.source">数据源原价</option>
+                    </select>
                     <span class="control-label" data-i18n="download.dateRange">日期范围</span>
                     <input type="date" id="downloadStartDate" class="pc-bt-input" style="width:150px;">
                     <span class="control-label pd-range-sep">~</span>
@@ -775,6 +816,7 @@
                 <div class="pc-empty-hint" data-i18n="download.intradayLimitHint">短周期范围上限：1分 7天、5分 60天、1小时/4小时 730天；A股暂不支持短周期</div>
             </div>
             <div id="downloadResult" class="download-preview" style="display:none;">
+                <div class="research-row" id="downloadAssetActions"></div>
                 <div class="download-preview-head">
                     <span id="downloadSummary"></span>
                     <span data-i18n="download.previewLimit">仅预览前 20 条，下载文件包含全部数据</span>
@@ -909,7 +951,7 @@
                 <span class="pc-bt-advanced"><span class="pc-bt-label" id="pcBtSampleSizeLabel" data-i18n="backtest.sampleSize">显示点数</span>
                 <input type="number" id="pcBtSampleSize" class="pc-bt-input" value="120" min="20" max="500" step="10"></span>
                 <span class="pc-bt-advanced"><span class="pc-bt-label" data-i18n="backtest.animSeconds">动画秒数</span>
-                <input type="number" id="pcBtAnimSeconds" class="pc-bt-input" value="20" min="0" max="30" step="0.5"></span>
+                <input type="number" id="pcBtAnimSeconds" class="pc-bt-input" value="0" min="0" max="30" step="0.5"></span>
                 <span class="pc-bt-advanced pc-bt-show-series"><span class="pc-bt-label" data-i18n="backtest.showSeries">显示折线</span>
                     <label class="pc-bt-check"><input type="checkbox" id="btShowAsset" checked><span data-i18n="backtest.totalAssets">总资产</span></label>
                     <label class="pc-bt-check"><input type="checkbox" id="btShowInvested" checked><span data-i18n="backtest.totalInvested">累计投入</span></label>
@@ -949,6 +991,8 @@
             <div id="btLiveData" class="bt-live-data"></div>
             <div id="btChart" style="margin-bottom:20px;"></div>
                 <div class="pc-bt-summary" id="pcBtSummary"></div>
+                <div id="btAssetActions" class="research-row"></div>
+                <section class="pd-analysis-section" id="btPressure" hidden></section>
                 <div id="pcBtHoldingsWrap" class="pc-bt-holdings-wrap" style="display:none;">
                     <div class="pc-bt-detail-header">
                         <span class="pc-bt-detail-title" data-i18n="backtest.holdingsTitle">期末持仓分布</span>
@@ -1084,6 +1128,7 @@
                 <span data-i18n="crash.analyzing">分析中...</span>
             </div>
             <div id="crashResult" style="display:none;">
+                <div class="research-row" id="crashAssetActions"></div>
                 <div id="crashSummary"></div>
                 <div id="crashEmpty" style="display:none;text-align:center;padding:24px;color:var(--apple-text-secondary);font-size:13px;"></div>
                 <div class="crash-table-wrap" id="crashTableWrap">
@@ -4263,11 +4308,13 @@
     <script src="/js/feature-updates.js"></script>
     <script src="/js/knowledge-notices.js"></script>
     <script src="/js/api.js"></script>
+    <script src="/js/research.js"></script>
     <script src="/js/history.js"></script>
     <script src="/js/visitor-stats.js"></script>
     <script src="/js/vix-badge.js"></script>
     <script src="/js/page-init.js"></script>
     <script src="/js/price-change.js"></script>
+    <script src="/js/holding.js"></script>
     <script src="/js/price-detail.js"></script>
     <script src="/js/stock-compare.js"></script>
     <script src="/js/data-download.js"></script>

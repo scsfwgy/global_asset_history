@@ -932,9 +932,20 @@ async function init() {
 
   // Restore controls only. Yearly data is fetched exclusively after the user
   // explicitly queries, never during route activation or state restoration.
-  if (hadState) {
+  const linked = hasYearlyPanel && gahResearch.incoming();
+  if (linked) {
+    symbols = [linked, ...symbols.filter(s => s.symbol !== linked.symbol || s.type !== linked.type)];
+    yearSelect.value = linked.year || "";
+    typeSelect.value = linked.type;
+  }
+  if (hadState || linked) {
     renderTags();
   }
+
+  if (hasYearlyPanel) gahResearch.bindPicker(item => {
+    addSymbol(item.symbol, item.type);
+    saveState();
+  });
 
   // Add button
   if (addBtn && symInput && typeSelect) {

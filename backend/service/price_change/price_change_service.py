@@ -34,6 +34,7 @@ from .fx import (
     SUPPORTED_PORTFOLIO_BASE_CURRENCIES,
     build_fx_rate_lookup,
 )
+from .holding import holding_windows
 from .crash_stats import compute_crash_statistics
 from .common import (
     DAILY_SERIES_TTL_SECONDS,
@@ -406,8 +407,11 @@ def fetch_price_history(
     period: str,
     start_date: str,
     end_date: str,
+    basis: str = "adjusted",
 ) -> Dict:
-    """Return a date-bounded OHLCV collection aggregated to the requested period."""
+    """Use one price basis per candle, scaling daily bars before aggregation."""
+    if basis not in {"adjusted", "raw", "both"}:
+        raise ValueError("basis must be adjusted, raw or both")
     clean_type = asset_type.strip().lower()
     # International Yahoo symbols use the same chart endpoints as US stocks,
     # so downloads share the stock cache while preserving the requested type.
@@ -458,6 +462,7 @@ def fetch_price_history(
             "period": clean_period,
             "start_date": start.isoformat(),
             "end_date": end.isoformat(),
+            "basis": "source",
             "source": series.source,
             "updated_at": datetime.fromtimestamp(series.fetched_at, tz=timezone.utc).isoformat(),
             "count": len(data),
@@ -476,6 +481,9 @@ def fetch_price_history(
         "low": series.lows,
         "volume": series.volumes,
     }
+    has_pair = bool(series.raw_closes)
+    if not has_pair and series.source in {"yahoo", "yfinance"} and clean_type in _STOCK_ASSET_TYPES:
+        raise ValueError("missing raw closes for price adjustment")
     daily_points = []
     for index, (timestamp, close) in enumerate(zip(series.timestamps, series.closes)):
         day = datetime.fromtimestamp(timestamp, tz=timezone.utc).date()
@@ -486,14 +494,29 @@ def fetch_price_history(
             values = optional_series[field]
             return values[index] if values is not None and index < len(values) else None
 
-        daily_points.append({
+        raw = close
+        if has_pair:
+            raw = series.raw_closes[index] if index < len(series.raw_closes) else None
+            if raw is None or not math.isfinite(raw) or raw <= 0:
+                continue
+        if not math.isfinite(close) or close <= 0:
+            continue
+        factor = close / raw if basis == "adjusted" else 1.0
+        row = {
             "date": day.isoformat(),
-            "open": optional_value("open"),
-            "high": optional_value("high"),
-            "low": optional_value("low"),
-            "close": close,
+            "close": close if basis == "adjusted" else raw,
             "volume": optional_value("volume"),
-        })
+        }
+        for field in ("open", "high", "low"):
+            value = optional_value(field)
+            # Preserve equality at a session high/low despite division roundoff.
+            if value == raw:
+                row[field] = row["close"]
+            else:
+                row[field] = value * factor if value is not None and math.isfinite(value) else None
+        if has_pair and basis == "both":
+            row["adjusted_close"] = close
+        daily_points.append(row)
 
     def group_key(point: Dict):
         point_date = date.fromisoformat(point["date"])
@@ -529,6 +552,7 @@ def fetch_price_history(
                 "low": min(lows) if lows else (min(closes) if closes else None),
                 "close": last["close"],
                 "volume": sum(volumes) if volumes else None,
+                **({"adjusted_close": last["adjusted_close"]} if "adjusted_close" in last else {}),
             })
 
     currency, market = _heatmap_stock_meta(clean_symbol, fetch_type)
@@ -538,6 +562,7 @@ def fetch_price_history(
         "currency": currency,
         "market": market,
         "period": clean_period,
+        "basis": basis if has_pair else "source",
         "start_date": start.isoformat(),
         "end_date": end.isoformat(),
         "source": series.source,
@@ -2039,6 +2064,43 @@ def fetch_stock_comparison(
         }
     _set_cached_stock_comparison(cache_key, result)
     return result
+
+
+def fetch_holding_period(symbol: str, asset_type: str, years: int, benchmark: str = "") -> Dict:
+    started = time.perf_counter()
+    if asset_type not in _DAILY_SERIES_FETCHERS or years not in (1, 3, 5, 10):
+        raise ValueError("unsupported asset type or holding period")
+    symbol = normalize_asset_symbol(symbol, asset_type)
+    benchmark = normalize_asset_symbol(benchmark, asset_type) if benchmark else ""
+    if not symbol or max(len(symbol), len(benchmark)) > 30 or benchmark == symbol:
+        raise ValueError("invalid symbol or benchmark")
+    primary = _fetch_daily_series_cached(symbol, asset_type)
+    points = dict(_detail_price_points(primary))
+    if primary.error or not points:
+        raise ValueError("price history is unavailable")
+    other = {}
+    if benchmark:
+        reference = _fetch_daily_series_cached(benchmark, asset_type)
+        if not reference.error:
+            other = dict(_detail_price_points(reference))
+
+    today = datetime.now(timezone.utc).date()
+    result = holding_windows(points, other, years, today)
+    if other and not result["windows"]:
+        other = {}
+        result = holding_windows(points, other, years, today)
+    logger.info(
+        "event=holding_period symbol=%s source=%s points=%s years=%d benchmark=%s "
+        "paired=%s windows=%d duration_ms=%.1f",
+        symbol, primary.source, len(points), years, benchmark, bool(other),
+        len(result["windows"]), (time.perf_counter() - started) * 1000,
+    )
+    return {
+        **result, "symbol": symbol, "type": asset_type, "years": years,
+        "benchmark": benchmark if other else None, "source": primary.source,
+        "currency": _asset_currency(symbol, asset_type),
+        "benchmark_currency": _asset_currency(benchmark, asset_type) if other else None,
+    }
 
 
 def fetch_return_detail(

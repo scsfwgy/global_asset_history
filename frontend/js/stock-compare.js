@@ -664,6 +664,11 @@
       if (savedBacktest !== null && backtestInput) backtestInput.checked = savedBacktest === "1";
       if (startDateInput) startDateInput.value = savedStartDate || "2021-01-01";
     } catch (_) {}
+    gahResearch.bindPicker(item => addSymbol(item.symbol));
+    const linked = gahResearch.incoming();
+    if (linked && linked.type === "stock") {
+      _symbols = [linked.symbol, ..._symbols.filter(s => s !== linked.symbol)].slice(0, 8);
+    }
     updateOptionState();
     renderTags();
     renderQuickPicks();

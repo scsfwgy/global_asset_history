@@ -129,7 +129,8 @@
     try { localStorage.setItem(STORAGE_KEY, lang); } catch (_) {}
 
     var short = lang === 'zh-CN' ? 'zh' : lang;
-    var path = location.pathname;
+    var originPage = new URL(history.state?._settingsOpen && history.state._prev || location.href, location.origin);
+    var path = originPage.pathname;
     var m = path.match(/^\/(en|zh-TW|zh)(\/|$)/);
     if (m) {
       // URL prefix exists — swap it
@@ -138,9 +139,7 @@
       // No prefix — insert one (keep the root path clean for zh which is default)
       path = '/' + short + (path === '/' ? '' : path);
     }
-    // Preserve hash
-    var hash = location.hash || '';
-    location.href = path + hash;
+    location.href = path + originPage.search + originPage.hash;
   };
 
   /** Get the URL prefix for a given language (for building hreflang links). */

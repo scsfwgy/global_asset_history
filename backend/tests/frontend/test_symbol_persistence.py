@@ -48,7 +48,9 @@ def test_heatmap_uses_market_types_without_symbol_or_top_n_controls():
     for market_type in ("stock", "hk_stock", "global_stock", "crypto", "cn_stock"):
         assert f'value="{market_type}"' in page
     assert '["stock", "hk_stock", "global_stock", "crypto", "cn_stock"]' in script
-    assert "d.type === 'hk_stock'" in script
+    assert 'url.searchParams.set("type", marketType || d.type || "stock")' in script
+    assert "hmJumpToDetail(tooltipData[idx], result.market_type)" in script
+    assert 'location.assign(url)' in script
     assert 'd.market_cap_currency || d.turnover_currency' in script
     assert 'hmMarketType.value === "global_stock"' in script
     assert 'result.market_type === "global_stock"' in script
@@ -231,7 +233,9 @@ def test_hk_and_global_stocks_are_available_across_analysis_modules():
     assert '["stock", "hk_stock", "global_stock"]' in detail
     assert '["stock", "hk_stock", "global_stock", "crypto", "cn_stock"]' in backtest
     assert '["stock", "hk_stock", "global_stock", "crypto", "cn_stock"]' in crash
-    assert "typeSelect.value = 'global_stock'" in heatmap
+    assert 'result.market_type === "global_stock"' in heatmap
+    assert 'hmJumpToDetail(tooltipData[idx], result.market_type)' in heatmap
+    assert 'history.pushState' not in heatmap
     for input_id in ("pcSymbolInput", "pdSymbolInput", "btSymbolInput", "crashSymbol"):
         input_markup = page.split(f'id="{input_id}"', 1)[1].split(">", 1)[0]
         assert 'maxlength="30"' in input_markup

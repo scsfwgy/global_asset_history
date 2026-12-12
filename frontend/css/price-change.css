@@ -1789,6 +1789,7 @@
 
         .pc-bt-input:focus { border-color: var(--apple-blue); outline: 2px solid var(--apple-blue); outline-offset: 1px; }
 
+        .pc-bt-subtabs-row, .bt-actions { flex-wrap: wrap; min-width: 0; }
         .pc-bt-subtabs-row {
             display: flex;
             align-items: center;
@@ -3772,4 +3773,46 @@
 .kb-tldr-links a:hover,
 .qqq-calc-context-links a:hover {
     text-decoration: underline;
+}
+
+/* Comparable holding windows and cash-flow stress indicators. */
+#assetActions, #btAssetActions, #crashAssetActions, #downloadAssetActions { margin:12px 0; }
+#holding, #btPressure { font-size:14px; margin:16px 0; font-variant-numeric:tabular-nums; }
+#holding > .research-row, .hold-panel > .research-row:first-child { justify-content:space-between; }
+#holding .pd-analysis-title, #btPressure .pd-analysis-title { margin:0; font-size:17px; }
+#holdPeer { max-width:145px; }
+.research-stats {
+    display:grid; gap:10px; grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr)); margin:14px 0;
+}
+.research-stats > div { display:flex; flex-direction:column; gap:5px; min-width:0; }
+.research-stats span, .research-stats small { color:var(--apple-text-secondary); font-size:12px; }
+.research-stats b { font-size:clamp(17px,2vw,24px); font-weight:600; overflow-wrap:anywhere; }
+#holding .positive { color:var(--data-positive); }
+#holding .negative, #btPressure .negative { color:var(--data-negative); }
+.hold-panel { padding:16px; border-radius:12px; background:var(--apple-bg); }
+#holdStart { width:100%; height:32px; cursor:ew-resize; accent-color:var(--apple-blue); margin-top:8px; }
+.hold-ends { display:flex; justify-content:space-between; margin:0; font-size:12px; }
+#holdTable { width:100%; border-collapse:collapse; margin-top:10px; font-size:14px; }
+#holdTable th, #holdTable td {
+    border-bottom:1px solid var(--apple-divider); padding:9px 0 9px 4px;
+    text-align:right; overflow-wrap:anywhere; white-space:normal; position:static; background:transparent;
+}
+#holdTable th:first-child { text-align:left; color:var(--apple-text-secondary); font-weight:400; padding-left:0; }
+#holdTable td { font-weight:600; }
+#holding summary, #btPressure summary { cursor:pointer; }
+#holdLinks { margin-top:10px; }
+#btPressure .research-stats { gap:18px; grid-template-columns:repeat(4, minmax(0, 1fr)); }
+@media(max-width:900px) {
+    #btPressure .research-stats { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    #btPressure .research-stats span { min-height:2.7em; }
+}
+@media(max-width:660px) {
+    #holding .research-stats { grid-template-columns:repeat(3,minmax(0,1fr)); }
+    .hold-panel { padding:10px; }
+    #holdTable { font-size:12px; table-layout:fixed; }
+    #holding .research-btn { font-size:12px; padding:6px 8px; }
+    #holding .research-row { gap:6px; }
+    #holding .research-stats b { font-size:clamp(13px,3.8vw,18px); }
+    #holdYears { width:100%; }
+    #holdYears button { flex:1; }
 }

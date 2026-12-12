@@ -24,7 +24,7 @@
 PYTHONPATH=backend backend/.venv/bin/python3 -m pytest backend/tests -q
 ```
 
-当前测试套件收集 510 个测试，覆盖计算、服务、路由、基本面、数据下载、ETF/QDII、持仓解析、SEO、统计、运行日志和交付流程。
+当前测试套件覆盖计算、服务、路由、基本面、数据下载、ETF/QDII、持仓解析、SEO、统计、运行日志和交付流程。
 
 ### 2. 产品交付门禁（强制）
 
@@ -150,12 +150,13 @@ GlobalAssetHistory 是 Flask + 原生前端实现的金融数据分析站点，�
 
 | 功能 | 页面路径 | 主要前端模块 | 主要 API |
 | --- | --- | --- | --- |
+| 全局搜索与本地自选 | 主站工具和 ETF 独立页面 | `research.js`（⌘/Ctrl K，常用标的与收藏分栏，常见/近 7 天热搜币种，搜索结果直达工具，按类型和代码收藏，跨页传递 symbol、type、start、end） | `config`、`symbol-search`、`crypto-trends` |
 | 市场热力图（今日行情与报价时间） | `/heatmap` | `heatmap.js` | `market-pulse`、`heatmap` |
 | 历年涨跌幅（收益 + 最大回撤双指标、回撤风险分级着色及双面板趋势图） | `/yearly` | `price-change.js`、`drilldown.js`、`charts.js` | `yearly`、`monthly-batch`、`daily` |
-| 股票详情 | `/detail` | `price-detail.js` | `detail`、`fundamentals-history` |
+| 股票详情、月末持有期分析与同期对比 | `/detail` | `price-detail.js`、`holding.js` | `detail`、`holding-period`、`fundamentals-history` |
 | 美股对比 | `/stock-compare` | `stock-compare.js` | `symbol-search`、`stock-compare` |
-| 数据下载 | `/download` | `data-download.js` | `symbol-search`、`history-download` |
-| 投资回测（单标的/投资组合 + DCA/VCA + 多标的对比 + 动画录制） | `/backtest` | `backtest.js` | `backtest`（详情支持单标的与多币种投资组合定期再平衡、DCA 与 VCA 价值平均策略；对比面板并行调用同接口多标的动画对比，可录制含图表与图例的 mp4） |
+| 数据下载（按日统一原始或复权 OHLC 后聚合） | `/download` | `data-download.js` | `symbol-search`、`history-download` |
+| 投资回测（单标的/投资组合 + DCA/VCA + 持有压力 + 多标的对比 + 动画录制） | `/backtest` | `backtest.js` | `backtest`（详情支持单标的与多币种投资组合定期再平衡、DCA 与 VCA 价值平均策略；对比面板并行调用同接口多标的动画对比，可录制含图表与图例的 mp4） |
 | 暴跌统计 | `/crash` | `crash-stats.js` | `crash-stats`、`crash-chart` |
 | 场内 ETF | `/etf` | `etf-market.js` | `/api/etf-market/quote`、`valuation`、`history`、`returns-matrix` |
 | 场外 QDII | `/qdii-funds` | `qdii-funds.js` | `/api/etf-market/qdii-funds`、`qdii-funds/<code>/holdings` |
