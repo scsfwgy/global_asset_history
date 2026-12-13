@@ -151,12 +151,15 @@ var HM_EN_NAMES = {
 };
 
 // ─── DOM refs ───
-const hmFilterToggle = document.getElementById("hmFilterToggle");
-const hmFilterPanel = document.getElementById("hmFilterPanel");
+const hmText = (key, args) => __("overview." + key, args);
+const hmView = document.getElementById("hmView");
+const hmLimit = document.getElementById("hmLimit");
+const hmMeasure = document.getElementById("hmMeasure");
+const hmList = document.getElementById("hmList");
+const hmPhone = window.matchMedia("(max-width: 640px)");
 const hmMarketType = document.getElementById("hmMarketType");
 const hmPeriod = document.getElementById("hmPeriod");
 const hmSizeBySel = document.getElementById("hmSizeBy");
-const hmRefreshBtn = document.getElementById("hmRefreshBtn");
 const hmForceBtn = document.getElementById("hmForceBtn");
 const hmError = document.getElementById("hmError");
 const hmLoading = document.getElementById("hmLoading");
@@ -172,60 +175,95 @@ const marketPulseToggle = document.getElementById("marketPulseToggle");
 
 // ─── Filter persistence ───
 
-function hmSyncMarketControls() {
-  var isGlobalMarket = hmMarketType.value === "global_stock";
-  var turnoverOption = hmSizeBySel.querySelector('option[value="turnover"]');
-  var marketCapOption = hmSizeBySel.querySelector('option[value="market_cap"]');
-  var supportsMarketCap = ["stock", "hk_stock"].indexOf(hmMarketType.value) !== -1;
-  if (turnoverOption) turnoverOption.disabled = isGlobalMarket;
-  if (marketCapOption) marketCapOption.disabled = !supportsMarketCap;
-  if (isGlobalMarket) {
-    // Native turnover and market cap are not comparable across currencies.
-    hmSizeBySel.value = "return";
-  } else if (!supportsMarketCap && hmSizeBySel.value === "market_cap") {
-    hmSizeBySel.value = "turnover";
+function hmSegment(select, label) {
+  const group = document.createElement("div");
+  group.className = "hm-segment";
+  group.id = select.id + "Tabs";
+  group.setAttribute("role", "group");
+  group.setAttribute("aria-label", label);
+  for (const option of select.options) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.textContent = hmText(option.value);
+    btn.dataset.value = option.value;
+    btn.onclick = () => {
+      if (select.value === option.value) return;
+      select.value = option.value;
+      select.dispatchEvent(new Event("change"));
+    };
+    group.append(btn);
   }
-  _hmSizeBy = hmSizeBySel.value;
+  function sync() {
+    for (const btn of group.children) {
+      const chosen = btn.dataset.value === select.value;
+      btn.setAttribute("aria-pressed", chosen);
+      if (chosen && group.scrollWidth > group.clientWidth) {
+        const offset = btn.getBoundingClientRect().left - group.getBoundingClientRect().left;
+        if (offset < 0 || offset + btn.offsetWidth > group.clientWidth)
+          group.scrollLeft += offset - (group.clientWidth - btn.offsetWidth) / 2;
+      }
+    }
+  }
+  select.hidden = true;
+  select.after(group);
+  select.addEventListener("change", sync);
+  sync();
 }
 
-function updateHmFilterSummary() {
-  document.getElementById("hmFilterSummary").textContent = [hmMarketType, hmPeriod, hmSizeBySel]
-    .map(function (select) { return select.selectedOptions[0].textContent; }).join(" · ");
+function hmSyncMarketControls() {
+  const watch = hmMarketType.value === "watch";
+  const global = hmMarketType.value === "global_stock";
+  const caps = ["stock", "hk_stock"].includes(hmMarketType.value);
+  hmSizeBySel.querySelector('[value="turnover"]').disabled = watch || global;
+  hmSizeBySel.querySelector('[value="market_cap"]').disabled = !caps;
+  if (hmSizeBySel.selectedOptions[0].disabled) {
+    if (global) hmSizeBySel.value = "return";
+    else hmSizeBySel.value = watch ? "equal" : "turnover";
+  }
+  _hmSizeBy = hmSizeBySel.value;
+  document.getElementById("hmMeasureLabel").hidden = !/^\d+y$/.test(hmPeriod.value);
 }
 
 function saveHmFilters() {
-  updateHmFilterSummary();
   try {
     localStorage.setItem(HM_FILTER_STORAGE_KEY, JSON.stringify({
-      market_type: hmMarketType.value,
-      period: hmPeriod.value,
-      size_by: hmSizeBySel.value
+      market_type: hmMarketType.value, period: hmPeriod.value, size_by: hmSizeBySel.value,
+      measure: hmMeasure.value, view: hmView.value, limit: hmLimit.dataset.choice
     }));
-  } catch (_) { /* localStorage unavailable — keep the current selections */ }
+  } catch (_) { /* localStorage unavailable */ }
 }
 
 function restoreHmFilters() {
+  hmLimit.value = hmPhone.matches ? "30" : "0";
   try {
-    var raw = localStorage.getItem(HM_FILTER_STORAGE_KEY);
-    if (!raw) return;
-    var saved = JSON.parse(raw);
-    if (["stock", "hk_stock", "global_stock", "crypto", "cn_stock"].indexOf(saved.market_type) !== -1) {
-      hmMarketType.value = saved.market_type;
+    const prefs = JSON.parse(localStorage.getItem(HM_FILTER_STORAGE_KEY) || "{}");
+    for (const [select, value] of [[hmMarketType,prefs.market_type], [hmPeriod,prefs.period],
+        [hmSizeBySel,prefs.size_by], [hmMeasure,prefs.measure], [hmView,prefs.view], [hmLimit,prefs.limit]]) {
+      if ([...select.options].some(option => option.value === value)) {
+        select.value = value;
+        if (select === hmLimit) select.dataset.choice = value;
+      }
     }
-    if (["today", "week", "month", "quarter", "year"].indexOf(saved.period) !== -1) {
-      hmPeriod.value = saved.period;
-    }
-    if (["turnover", "market_cap", "return"].indexOf(saved.size_by) !== -1) {
-      hmSizeBySel.value = saved.size_by;
-    }
-  } catch (_) { /* ignore malformed or unavailable localStorage */ }
+  } catch (_) { /* Ignore invalid preferences. */ }
 }
 
-// ─── HTML tooltip overlay ───
-var hmTooltipEl = document.createElement("div");
-hmTooltipEl.className = "hm-tooltip";
-hmTooltipEl.style.display = "none";
-document.body.appendChild(hmTooltipEl);
+function hmClearResults(message) {
+  hmHideTooltip();
+  hmStats.style.display = hmLegend.style.display = hmTreemapWrap.style.display = "none";
+  hmTreemapSvg.replaceChildren();
+  hmList.replaceChildren();
+  hmList.hidden = true;
+  hmEmpty.textContent = message || "";
+  hmEmpty.style.display = message ? "block" : "none";
+}
+
+let hmShown = [];
+let hmMissing = 0;
+let hmPreviewTimer, hmLeaveTimer, hmPreviewRequest;
+const hmPreview = document.createElement("dialog");
+hmPreview.id = "hmPreview";
+hmPreview.setAttribute("aria-labelledby", "hmPreviewTitle");
+document.body.append(hmPreview);
 
 // ─── Helpers ───
 
@@ -233,8 +271,7 @@ function hmSetLoading(on) {
   hmLoading.style.display = on ? "flex" : "none";
   if (on) {
     hmError.style.display = "none";
-    hmEmpty.style.display = "none";
-    hmTreemapWrap.style.display = "none";
+    hmClearResults();
   }
 }
 
@@ -397,9 +434,9 @@ async function fetchMarketPulse(force, background) {
 function hmGetDims() {
   var cw = hmTreemapWrap.clientWidth || 1000;
   var isMobile = cw < 640;
-  var vbW = isMobile ? 640 : 1280;
-  // Desktop: wide + tall (0.6 ratio). Mobile: near-square portrait for legible blocks.
-  var aspect = isMobile ? 0.95 : 0.58;
+  var vbW = isMobile ? Math.max(320,cw) : 1280;
+  // Mobile height grows with the number of tiles, keeping text legible.
+  var aspect = isMobile ? Math.min(3, Math.max(0.68, Math.ceil(hmShown.length / 5) * 0.24)) : 0.58;
   var vbH = Math.round(vbW * aspect);
   return { w: vbW, h: vbH, isMobile: isMobile };
 }
@@ -407,6 +444,7 @@ function hmGetDims() {
 // ─── Size weight ───
 
 function hmWeight(d) {
+  if (_hmSizeBy === "equal") return 1;
   if (_hmSizeBy === "market_cap") return (d.market_cap && d.market_cap > 0) ? d.market_cap : 0;
   if (_hmSizeBy === "return") return d.return_pct != null ? Math.abs(d.return_pct) : 0;
   return (d.turnover && d.turnover > 0) ? d.turnover : 0;
@@ -445,6 +483,11 @@ function layoutStripTreemap(items, x, y, w, h) {
     normalized.forEach(function (n) { n.weight = 1; });
     totalWeight = normalized.length;
   }
+
+  // Keep low-weight assets selectable, including zero-change or missing-volume tiles.
+  const floor = totalWeight / items.length * (hmPhone.matches ? 0.55 : 0.08);
+  for (const entry of normalized) entry.weight = Math.max(entry.weight, floor);
+  totalWeight = normalized.reduce((sum, entry) => sum + entry.weight, 0);
 
   // Scale weights to area (w*h) so geometry math is in pixel² units.
   var area = w * h;
@@ -606,44 +649,47 @@ function hmFormatBig(val) {
 // ─── SVG Rendering ───
 
 function renderTreemap(result, animate) {
-  var data = result.data;
-  var isGlobalPreview = result.market_type === "global_stock";
-  if (!data || !data.length) {
-    hmEmpty.style.display = "block";
-    hmTreemapWrap.style.display = "none";
+  const data = result.data || [];
+  const annual = !hmMeasure.parentElement.hidden && hmMeasure.value === "annual";
+  const prepared = [];
+  const favorites = hmMarketType.value === "watch" ? gahResearch.favorites() : [];
+  const names = new Map(favorites.map(x => [x.type + ":" + x.symbol,x.name]));
+  const isGlobalPreview = result.market_type === "global_stock";
+  for (const row of data) {
+    const pct = annual ? row.annualized_pct : row.return_pct;
+    if (!Number.isFinite(pct)) continue;
+    const d = {...row, return_pct:pct, name:row.name || names.get(row.type + ":" + row.symbol)};
+    prepared.push({...d, weight:hmWeight(d)});
+  }
+  hmMissing = Math.max(favorites.length,data.length) - prepared.length;
+  if (!prepared.length) {
+    hmClearResults(__("heatmap.errorNoData") + (hmMissing ? " · " + hmText("missing",{n:hmMissing}) : ""));
     return;
   }
-
-  var valid = data.filter(function (d) { return d.return_pct != null; });
-  if (!valid.length) {
-    hmEmpty.innerHTML = "<div>" + __("heatmap.errorNoData") + "</div>";
-    hmEmpty.style.display = "block";
-    hmTreemapWrap.style.display = "none";
-    return;
-  }
-
+  prepared.sort((a,b) => b.weight - a.weight);
+  if (+hmLimit.value) prepared.splice(+hmLimit.value);
+  hmShown = prepared;
   hmEmpty.style.display = "none";
-  hmTreemapWrap.style.display = "";
-
-  // Container-level entrance animation on fresh data (complements cell cascade)
+  renderHmStats(prepared, animate);
+  hmList.hidden = hmView.value !== "list";
+  hmTreemapWrap.style.display = hmList.hidden ? "" : "none";
+  if (!hmList.hidden) {
+    hmLegend.style.display = "none";
+    renderHmList(prepared);
+    return;
+  }
   hmTreemapWrap.classList.remove("hm-entering");
   if (animate) {
-    void hmTreemapWrap.offsetWidth; // force reflow to restart animation
+    void hmTreemapWrap.offsetWidth;
     hmTreemapWrap.classList.add("hm-entering");
   }
-
-  // Attach weight + sort by chosen dimension
-  var prepared = valid.map(function (d) {
-    return Object.assign({}, d, { weight: hmWeight(d) });
-  });
-  prepared.sort(function (a, b) { return b.weight - a.weight; });
 
   var maxAbs = 0;
   prepared.forEach(function (d) { if (d.return_pct != null) maxAbs = Math.max(maxAbs, Math.abs(d.return_pct)); });
   if (maxAbs === 0) maxAbs = 5;
 
   var dims = hmGetDims();
-  var svgW = dims.w, svgH = dims.h, pad = 5, gap = 4;
+  var svgW = dims.w, svgH = dims.h, pad = dims.isMobile ? 0 : 5, gap = dims.isMobile ? 2 : 4;
   var rects = layoutStripTreemap(prepared, pad, pad, svgW - pad * 2, svgH - pad * 2);
 
   hmTreemapSvg.setAttribute("viewBox", "0 0 " + svgW + " " + svgH);
@@ -691,12 +737,12 @@ function renderTreemap(result, animate) {
     svgParts.push('<rect' + rectAttrs + ' fill="none" stroke="rgba(255,255,255,0.10)" stroke-width="1"/>');
 
     // Compact market badge makes the cross-region preview understandable at a glance.
-    if (isGlobalPreview && d.market && rw >= 54 && rh >= 28) {
+    if (isGlobalPreview && d.market && rw >= 96 && rh >= 72) {
       svgParts.push('<text x="' + (rx + rw - 7).toFixed(1) + '" y="' + (ry + 12).toFixed(1) + '" text-anchor="end" font-size="8" font-weight="700" fill="rgba(255,255,255,0.74)" filter="url(#hmLabelShadow)" class="hm-label">' + escapeHtml(d.market) + '</text>');
     }
 
     // Labels (3 tiers) — always white, shadowed for legibility
-    var minW = d.symbol.length * 7.4 + 16;
+    var minW = dims.isMobile ? 30 : d.symbol.length * 7.4 + 16;
     if (rw >= minW && rh >= 22) {
       var isLarge = rw >= 130 && rh >= 52;
       var isMedium = rw >= 72 && rh >= 36;
@@ -706,7 +752,13 @@ function renderTreemap(result, animate) {
 
       var localizedName = hmLocalizedName(d);
       var hasNameRoom = localizedName && rw >= 96 && rh >= 56;
-      if (hasNameRoom) {
+      if (dims.isMobile && !hasNameRoom) {
+        const code = d.symbol.replace(/\.HK$/, "");
+        const font = Math.min(13, (rw - 3) / (code.length * 0.68));
+        const showPct = rh >= 33 && rw >= 44;
+        svgParts.push('<text x="' + cx + '" y="' + (ry + rh * (showPct ? 0.34 : 0.5)) + '" text-anchor="middle" dominant-baseline="central" font-size="' + font + '" font-weight="700" fill="white" class="hm-label">' + escapeHtml(code) + '</text>');
+        if (showPct) svgParts.push('<text x="' + cx + '" y="' + (ry + rh * 0.69) + '" text-anchor="middle" dominant-baseline="central" font-size="' + Math.min(11, (rw-3) / (hmFormatPct(d.return_pct).length * 0.61)) + '" fill="white" class="hm-label">' + hmFormatPct(d.return_pct) + '</text>');
+      } else if (hasNameRoom) {
         var symbolSize = isLarge ? 14 : 12;
         var nameSize = isLarge ? 10 : 9;
         var returnSize = isLarge ? 16 : 12;
@@ -737,20 +789,11 @@ function renderTreemap(result, animate) {
     (function (idx) {
       var cell = hmTreemapSvg.querySelector("#hm-cell-" + idx);
       if (!cell) return;
-      cell.addEventListener("mousemove", function (e) { hmShowTooltip(e, tooltipData[idx]); });
-      cell.addEventListener("mouseleave", hmHideTooltip);
-      cell.addEventListener("click", function () { hmJumpToDetail(tooltipData[idx], result.market_type); });
-      cell.setAttribute("role", "link");
-      cell.setAttribute("tabindex", "0");
-      cell.setAttribute("aria-label", tooltipData[idx].symbol);
-      cell.addEventListener("keydown", function (event) {
-        if (event.key === "Enter") hmJumpToDetail(tooltipData[idx], result.market_type);
-      });
+      hmBindPreview(cell, tooltipData[idx], () => hmJumpToDetail(tooltipData[idx], result.market_type));
     })(i);
   }
 
   renderHmLegend(maxAbs, prepared);
-  renderHmStats(prepared, animate);
 
   // Trigger return-ranked breathing effect after initial animation completes
   if (animate) {
@@ -791,43 +834,128 @@ function hmJumpToDetail(d, marketType) {
   location.assign(url);
 }
 
-// ─── Tooltip ───
+function hmTone(value) {
+  return value > 0 ? "hm-stat-up" : value < 0 ? "hm-stat-down" : "";
+}
 
-function hmShowTooltip(evt, d) {
-  if (!d) return;
-  var retCls = d.return_pct >= 0 ? "hm-tt-up" : "hm-tt-down";
-  var localizedName = hmLocalizedName(d);
-  var nameLine = localizedName ? escapeHtml(localizedName) : "";
-  var rows = "";
-  rows += '<div class="hm-tt-row"><span class="hm-tt-label">' + __("heatmap.tooltipReturn") + '</span><span class="hm-tt-val ' + retCls + '">' + hmFormatPct(d.return_pct) + '</span></div>';
-  rows += '<div class="hm-tt-row"><span class="hm-tt-label">' + __("heatmap.tooltipTurnover") + '</span><span class="hm-tt-val">' + hmFormatBig(d.turnover) + " " + (d.turnover_currency || "") + '</span></div>';
-  if (d.price != null) {
-    rows += '<div class="hm-tt-row"><span class="hm-tt-label">' + __("heatmap.quotePrice") + '</span><span class="hm-tt-val">' + pulseFormatPrice(d.price) + " " + escapeHtml(d.turnover_currency || "") + '</span></div>';
+function renderHmList(rows) {
+  hmList.replaceChildren();
+  for (const d of rows) {
+    const row = document.createElement("button");
+    row.className = "hm-line";
+    const price = d.price == null ? "—" : pulseFormatPrice(d.price) + " " + (d.turnover_currency || "");
+    row.innerHTML = `<span><b>${escapeHtml(d.symbol)}</b><small>${escapeHtml(hmLocalizedName(d))}</small></span>
+      <span>${escapeHtml(price)}<small>${escapeHtml(hmQuoteLabel(d) || "")}</small></span>
+      <b class="${hmTone(d.return_pct)}">${hmFormatPct(d.return_pct)}</b>`;
+    hmBindPreview(row, d, () => hmJumpToDetail(d, d.type));
+    hmList.append(row);
   }
-  var quoteLabel = hmQuoteLabel(d);
-  if (quoteLabel) {
-    rows += '<div class="hm-tt-row"><span class="hm-tt-label">' + escapeHtml(quoteLabel) + '</span></div>';
-  }
-  if (d.market_cap != null) {
-    rows += '<div class="hm-tt-row"><span class="hm-tt-label">' + __("heatmap.tooltipMarketCap") + '</span><span class="hm-tt-val">' + hmFormatBig(d.market_cap) + " " + (d.market_cap_currency || d.turnover_currency || "") + '</span></div>';
-  }
-  hmTooltipEl.innerHTML =
-    '<div class="hm-tt-sym">' + escapeHtml(d.symbol) + (_hmLastData && _hmLastData.market_type === "global_stock" && d.market ? ' <span class="hm-tt-name">[' + escapeHtml(d.market) + ']</span>' : '') + (nameLine ? ' <span class="hm-tt-name">' + nameLine + '</span>' : '') + '</div>' +
-    rows;
-
-  hmTooltipEl.style.display = "block";
-  // Position near cursor, clamped to viewport
-  var ttW = hmTooltipEl.offsetWidth, ttH = hmTooltipEl.offsetHeight;
-  var tx = evt.clientX + 14;
-  var ty = evt.clientY - ttH - 12;
-  if (tx + ttW > window.innerWidth - 8) tx = evt.clientX - ttW - 14;
-  if (ty < 8) ty = evt.clientY + 16;
-  hmTooltipEl.style.left = tx + "px";
-  hmTooltipEl.style.top = ty + "px";
 }
 
 function hmHideTooltip() {
-  hmTooltipEl.style.display = "none";
+  clearTimeout(hmPreviewTimer);
+  clearTimeout(hmLeaveTimer);
+  hmPreviewRequest?.abort();
+  hmPreview.close();
+}
+function hmLeave() {
+  clearTimeout(hmPreviewTimer);
+  hmLeaveTimer = setTimeout(hmHideTooltip, 220);
+}
+hmPreview.onpointerenter = () => { clearTimeout(hmLeaveTimer); clearTimeout(hmPreviewTimer); };
+hmPreview.onpointerleave = () => { if (!hmPreview.matches(":modal")) hmLeave(); };
+hmPreview.oncancel = hmHideTooltip;
+hmPreview.onclick = e => {
+  if (e.target === hmPreview && e.clientY < hmPreview.getBoundingClientRect().top) hmHideTooltip();
+};
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && hmPreview.open) hmHideTooltip();
+});
+
+function hmBindPreview(cell, d, navigate) {
+  cell.setAttribute("role", hmPhone.matches ? "button" : "link");
+  cell.setAttribute("tabindex", "0");
+  cell.setAttribute("aria-label", d.symbol);
+  cell.setAttribute("aria-description", hmFormatPct(d.return_pct));
+  cell.onpointerenter = e => {
+    if (e.pointerType !== "mouse" || hmPhone.matches || hmPreview.matches(":modal")) return;
+    clearTimeout(hmPreviewTimer);
+    clearTimeout(hmLeaveTimer);
+    const {clientX,clientY} = e;
+    hmPreviewTimer = setTimeout(() => showHmPreview(d, clientX, clientY), 260);
+  };
+  cell.onpointerleave = e => { if (e.pointerType === "mouse" && !hmPreview.matches(":modal")) hmLeave(); };
+  cell.onclick = e => {
+    if (hmPhone.matches || e.pointerType === "touch" || !matchMedia("(hover: hover)").matches) showHmPreview(d);
+    else navigate();
+  };
+  if (cell.tagName !== "BUTTON") cell.onkeydown = event => {
+    if (event.key === "Enter" && !hmPhone.matches) navigate();
+    else if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      showHmPreview(d);
+    }
+  };
+}
+
+const hmHistoryCache = new Map();
+async function loadHmPreview(d, target) {
+  const key = d.type + ":" + d.symbol;
+  const request = hmPreviewRequest = new AbortController();
+  try {
+    let stats = hmHistoryCache.get(key);
+    if (!stats || stats.expires < Date.now()) {
+      const resp = await fetch(HEATMAP_ENDPOINT + "-preview", {
+        method:"POST", headers:{"Content-Type":"application/json"}, signal:request.signal,
+        body:JSON.stringify({type:d.type,symbol:d.symbol})
+      });
+      if (!resp.ok) throw Error();
+      stats = await resp.json();
+      if (request.signal.aborted || !stats.line?.length) throw Error();
+      hmHistoryCache.set(key, {...stats, expires:Date.now()+300000});
+    }
+    const line = stats.line;
+    const low = Math.min(...line), high = Math.max(...line);
+    const points = line.map((v,i) => [i * 296 / (line.length - 1 || 1), high === low ? 36 : 68 - (v-low)*64/(high-low)].join(",")).join(" ");
+    const metrics = ["month","year","1y","peak"].map(k =>
+      `<span>${hmText(k)}<b class="${hmTone(stats[k])}">${hmFormatPct(stats[k])}</b></span>`).join("");
+    target.innerHTML = `<small>${hmText("trend")}</small>
+      <svg viewBox="-2 0 300 72" role="img" aria-label="${hmText("trend")}">
+        <polyline class="${hmTone(line.at(-1)-line[0])}" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" points="${points}"/>
+      </svg><div>${metrics}</div><small>${hmText("history", {date:escapeHtml(stats.as_of)})}</small>`;
+  } catch (_) {
+    if (!request.signal.aborted) target.textContent = hmText("info");
+  }
+}
+
+function showHmPreview(d, x, y) {
+  hmHideTooltip();
+  const modal = x === undefined;
+  const price = d.price == null ? "" : pulseFormatPrice(d.price) + " " + (d.turnover_currency || "");
+  const measureLabel = hmMeasure.parentElement.hidden ? "" : " " + hmText(hmMeasure.value);
+  const meta = [hmQuoteLabel(d),d.turnover != null && __("heatmap.tooltipTurnover") + " " + hmFormatBig(d.turnover) + " " + d.turnover_currency,
+    d.market_cap && __("heatmap.tooltipMarketCap") + " " + hmFormatBig(d.market_cap) + " " + (d.market_cap_currency || d.turnover_currency)].filter(Boolean);
+  hmPreview.innerHTML = `<header><strong id="hmPreviewTitle">${escapeHtml(d.symbol)}</strong><span>${escapeHtml(hmLocalizedName(d))}</span>
+    <button aria-label="${__("research.close")}">×</button></header>
+    <div class="hm-price">${escapeHtml(price)} <b class="${hmTone(d.return_pct)}">${hmText(hmPeriod.value)}${measureLabel} ${hmFormatPct(d.return_pct)}</b></div>
+    <small>${escapeHtml(meta.join(" · "))}</small>
+    <div class="hm-mini">${__("heatmap.fetching")}</div>
+    <div class="hm-actions"></div>`;
+  hmPreview.querySelector("button").onclick = hmHideTooltip;
+  const actions = hmPreview.querySelector(".hm-actions");
+  gahResearch.actions(actions, d);
+  for (const a of actions.querySelectorAll("a")) a.textContent = __("research.quick." + new URL(a.href).pathname.split("/").pop());
+  hmPreview.querySelector("header button").before(actions.querySelector("button"));
+  hmPreview.style.left = hmPreview.style.top = "";
+  if (modal) hmPreview.showModal();
+  else {
+    // A hover preview must not take keyboard focus from the page.
+    hmPreview.setAttribute("open", "");
+    const w = hmPreview.offsetWidth;
+    hmPreview.style.left = Math.max(6, x + w + 16 > innerWidth ? x - w - 8 : x + 8) + "px";
+    hmPreview.style.top = Math.max(6, Math.min(y-45, innerHeight - hmPreview.offsetHeight - 18)) + "px";
+  }
+  loadHmPreview(d, hmPreview.querySelector(".hm-mini"));
 }
 
 // ─── Legend ───
@@ -845,7 +973,7 @@ function renderHmLegend(maxAbs, prepared) {
     { label: '> +' + (maxAbs * 0.7).toFixed(1) + '%', pct: maxAbs },
   ];
 
-  var sizeLabel = _hmSizeBy === "market_cap" ? __("heatmap.sizeByMarketCap")
+  var sizeLabel = _hmSizeBy === "equal" ? hmText("equal") : _hmSizeBy === "market_cap" ? __("heatmap.sizeByMarketCap")
     : _hmSizeBy === "return" ? __("heatmap.sizeByReturn") : __("heatmap.sizeByTurnover");
 
   var noData = prepared.every(function (d) { return !d.weight; });
@@ -874,36 +1002,65 @@ function renderHmStats(prepared, animate) {
     return;
   }
 
-  var ups = 0, downs = 0, sumPct = 0, sumWeighted = 0, totalWeight = 0;
-  prepared.forEach(function (d) {
-    if (d.return_pct == null) return;
-    if (d.return_pct > 0) ups++;
-    else if (d.return_pct < 0) downs++;
-    sumPct += d.return_pct;
-    var wt = d.weight || 0;
-    sumWeighted += d.return_pct * wt;
-    totalWeight += wt;
-  });
-
-  var avgPct = prepared.length ? (sumPct / prepared.length) : 0;
-  var weightedPct = totalWeight ? (sumWeighted / totalWeight) : avgPct;
-
-  var avgCls = avgPct >= 0 ? 'hm-stat-up' : 'hm-stat-down';
-  var wtCls = weightedPct >= 0 ? 'hm-stat-up' : 'hm-stat-down';
-
-  var html = '';
-  html += '<div class="hm-stat-card"><span class="hm-stat-icon">↑</span><span class="hm-stat-val hm-stat-up">' + ups + '</span><span class="hm-stat-label">' + __("heatmap.statsUp") + '</span></div>';
-  html += '<div class="hm-stat-card"><span class="hm-stat-icon">↓</span><span class="hm-stat-val hm-stat-down">' + downs + '</span><span class="hm-stat-label">' + __("heatmap.statsDown") + '</span></div>';
-  html += '<div class="hm-stat-card"><span class="hm-stat-label">' + __("heatmap.statsAvg") + '</span><span class="hm-stat-val ' + avgCls + '">' + hmFormatPct(avgPct) + '</span></div>';
-  html += '<div class="hm-stat-card"><span class="hm-stat-label">' + __("heatmap.statsWeighted") + '</span><span class="hm-stat-val ' + wtCls + '">' + hmFormatPct(weightedPct) + '</span></div>';
-
+  const sorted = [...prepared].sort((a,b) => a.return_pct - b.return_pct);
+  const n = sorted.length;
+  const count = test => sorted.filter(x => test(x.return_pct)).length;
+  const up = count(v => v > 0), down = count(v => v < 0), flat = n-up-down;
+  const median = (sorted[Math.floor((n-1)/2)].return_pct + sorted[Math.floor(n/2)].return_pct) / 2;
+  const best = sorted[n-1], worst = sorted[0];
+  const leader = (label, d) => `<button class="hm-leader" data-rank="${label}">${hmText(label)}
+      <b class="${hmTone(d.return_pct)}">${escapeHtml(d.symbol)} ${hmFormatPct(d.return_pct)}</b></button>`;
+  const html = `<div class="hm-breadth">
+    <div><span>${hmText("shown",{n})}</span> <b class="hm-stat-up">${hmText("rise")} ${up}</b>
+      <span>${hmText("flat")} ${flat}</span> <b class="hm-stat-down">${hmText("fall")} ${down}</b>
+      <span>${hmText("median")} <b class="${hmTone(median)}">${hmFormatPct(median)}</b></span></div>
+    <div class="hm-ratio"><i style="width:${up/n*100}%"></i><i style="width:${down/n*100}%"></i></div></div>
+    <div class="hm-leaders">${up ? leader("best",best) : ""}${down ? leader("worst",worst) : ""}</div>
+    <details class="hm-extra"><summary>${hmText("spread")}${hmMissing ? " · " + hmText("missing",{n:hmMissing}) : ""}</summary>
+      <div>${hmText("largeUp")} ${count(v => v>3)} · ${hmText("largeDown")} ${count(v => v< -3)} · ${__("heatmap.statsAvg")} ${hmFormatPct(sorted.reduce((a,x)=>a+x.return_pct,0)/n)}</div>
+      <div>${hmText("limits")}</div><div class="hm-extremes"></div></details>`;
   hmStats.classList.remove("hm-stats-entering");
   if (animate) {
     void hmStats.offsetWidth;
     hmStats.classList.add("hm-stats-entering");
   }
+  const expanded = hmStats.querySelector("details")?.open;
   hmStats.innerHTML = html;
+  hmStats.querySelector("details").open = !!expanded;
+  hmStats.querySelectorAll(".hm-leader").forEach(btn => btn.onclick = () =>
+    showHmPreview(btn.dataset.rank === "best" ? best : worst));
+  renderHmExtremes(hmStats.querySelector(".hm-extremes"), prepared);
   hmStats.style.display = "flex";
+}
+
+// Today's tiles use live quotes. Fetch daily histories only on explicit demand.
+function renderHmExtremes(container, rows) {
+  function display(items) {
+    const counts = (key) => {
+      const eligible = items.filter(x => typeof x[key] === "boolean");
+      return eligible.length ? eligible.filter(x => x[key]).length + "/" + eligible.length : "—";
+    };
+    container.textContent = hmText("yearHigh") + " " + counts("year_high") + " · " + hmText("deepLoss") + " " + counts("deep_loss");
+  }
+  if (rows.some(x => x.deep_loss != null)) return display(rows);
+  const button = document.createElement("button");
+  button.textContent = hmText("moreStats");
+  button.onclick = async () => {
+    button.disabled = true;
+    button.textContent = __("heatmap.fetching");
+    try {
+      const response = await fetch(HEATMAP_ENDPOINT, {
+        method:"POST", headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({period:"1y",symbols:rows.map(({symbol,type}) => ({symbol,type}))})
+      });
+      if (!response.ok) throw Error();
+      display((await response.json()).data);
+    } catch (_) {
+      button.disabled = false;
+      button.textContent = hmText("moreStats") + " · " + hmText("info");
+    }
+  };
+  container.append(button);
 }
 
 // ─── Data Fetching ───
@@ -931,6 +1088,22 @@ async function fetchHeatmap(force, background) {
     period: hmPeriod.value,
     include_market_cap: _hmSizeBy === "market_cap",
   };
+  if (hmMarketType.value === "watch") {
+    delete body.market_type;
+    body.symbols = gahResearch.favorites().map(({symbol,type}) => ({symbol,type}));
+    if (!body.symbols.length) {
+      _hmRequest = _hmLastData = null;
+      hmSetLoading(false);
+      hmClearResults(hmText("empty"));
+      const add = document.createElement("button");
+      add.className = "research-btn";
+      add.textContent = hmText("add");
+      add.onclick = () => document.getElementById("researchOpen").click();
+      hmEmpty.append(" ", add);
+      return;
+    }
+  }
+  const signature = JSON.stringify(body);
   if (force) body.force = true;
 
   try {
@@ -947,18 +1120,19 @@ async function fetchHeatmap(force, background) {
 
     var result = await resp.json();
     if (_hmRequest !== controller) return;
+    result.signature = signature;
     _hmLastData = result;
     hmUpdateFreshness(result);
     renderTreemap(result, !background);
   } catch (e) {
     if (controller.signal.aborted) return;
     hmShowError(__("heatmap.errorRequest") + " " + e.message);
-    if (_hmLastData && _hmLastData.market_type === body.market_type && _hmLastData.period === body.period) {
+    if (_hmLastData && _hmLastData.signature === signature) {
       hmUpdateFreshness(_hmLastData, true);
       renderTreemap(_hmLastData, false);
     } else {
-      hmEmpty.style.display = "block";
-      hmTreemapWrap.style.display = "none";
+      _hmLastData = null;
+      hmClearResults();
     }
   } finally {
     if (_hmRequest === controller) {
@@ -983,7 +1157,7 @@ async function refreshHomepage(force, background) {
 
 // Re-render from cached data without refetching (used on size-by / resize).
 function rerender() {
-  if (_hmLastData) renderTreemap(_hmLastData, false);
+  if (_hmLastData && !_hmRequest) renderTreemap(_hmLastData, false);
 }
 
 // ─── Init ───
@@ -995,7 +1169,7 @@ function startHeatmapData() {
   refreshHomepage(false, false);
   function refreshVisible() {
     var panel = document.getElementById("tab-heatmap");
-    if (!document.hidden && panel && panel.classList.contains("active")) refreshHomepage(false, true);
+    if (!document.hidden && !hmPreview.open && panel && panel.classList.contains("active")) refreshHomepage(false, true);
   }
   setInterval(refreshVisible, 60000);
   document.addEventListener("visibilitychange", refreshVisible);
@@ -1007,7 +1181,7 @@ function isHeatmapRoute() {
 }
 
 async function initHeatmap() {
-  if (!hmRefreshBtn || !hmMarketType || !hmPeriod) return;
+  if (!hmMarketType || !hmPeriod || hmMarketType.hidden) return;
 
   if (marketPulseToggle && marketPulseGrid) {
     marketPulseToggle.addEventListener("click", function () {
@@ -1018,40 +1192,45 @@ async function initHeatmap() {
     });
   }
 
-  hmFilterToggle.addEventListener("click", function () {
-    var isOpen = hmFilterPanel.style.display !== "none";
-    hmFilterPanel.style.display = isOpen ? "none" : "block";
-    hmFilterToggle.setAttribute("aria-expanded", String(!isOpen));
-    var arrow = hmFilterToggle.querySelector(".hm-filter-arrow");
-    if (arrow) arrow.textContent = isOpen ? "▸" : "▾";
-  });
-
   restoreHmFilters();
-  if (!hmPeriod.value) hmPeriod.value = "today";
   hmSyncMarketControls();
-  updateHmFilterSummary();
-
-  hmRefreshBtn.addEventListener("click", function () {
-    saveHmFilters();
-    refreshHomepage(false, false);
-  });
-  hmForceBtn.addEventListener("click", function () { refreshHomepage(true, false); });
-
-  hmMarketType.addEventListener("change", function () {
+  hmSegment(hmMarketType, __("heatmap.marketType"));
+  hmSegment(hmPeriod, __("heatmap.period"));
+  hmSegment(hmView, hmText("view"));
+  hmMeasure.setAttribute("aria-label", hmText("measure"));
+  hmLimit.setAttribute("aria-label", hmText("count"));
+  hmLimit.title = hmText("sizeHint");
+  hmSizeBySel.setAttribute("aria-label", __("heatmap.sizeBy"));
+  hmForceBtn.setAttribute("aria-label", hmText("refresh"));
+  hmForceBtn.onclick = () => refreshHomepage(true, false);
+  hmMarketType.addEventListener("change", () => {
+    hmSizeBySel.value = hmMarketType.value === "watch" ? "equal" : "turnover";
     hmSyncMarketControls();
     saveHmFilters();
-    refreshHomepage(false, false);
+    fetchHeatmap();
   });
-  hmPeriod.addEventListener("change", function () {
+  hmPeriod.addEventListener("change", () => {
+    hmSyncMarketControls();
     saveHmFilters();
-    refreshHomepage(false, false);
+    fetchHeatmap();
+  });
+  for (const select of [hmMeasure,hmLimit,hmView]) select.addEventListener("change", () => {
+    if (select === hmLimit) hmLimit.dataset.choice = select.value;
+    saveHmFilters();
+    rerender();
+  });
+  hmPhone.addEventListener("change", () => {
+    if (!hmLimit.dataset.choice) hmLimit.value = hmPhone.matches ? "30" : "0";
+  });
+  window.addEventListener("gah:favorites", () => {
+    if (hmMarketType.value === "watch") fetchHeatmap();
   });
 
   // Size-by: re-render locally when possible, fetch only for market_cap w/o data
   hmSizeBySel.addEventListener("change", function () {
     _hmSizeBy = hmSizeBySel.value;
     saveHmFilters();
-    if (_hmSizeBy === "market_cap" && !hasMarketCapData()) {
+    if (_hmSizeBy === "market_cap" && (_hmRequest || !hasMarketCapData())) {
       fetchHeatmap();
     } else {
       rerender();
@@ -1075,7 +1254,7 @@ async function initHeatmap() {
     clearTimeout(_hmResizeTimer);
     _hmResizeTimer = setTimeout(rerender, 180);
   });
-  window.addEventListener("scroll", hmHideTooltip, { passive: true });
+  window.addEventListener("scroll", () => { if (hmPreview.open && !hmPreview.matches(":modal")) hmPreview.close(); }, { passive:true });
 
   // Register refresh hook for color scheme changes
   var _origHmRefresh = window._refreshCharts;

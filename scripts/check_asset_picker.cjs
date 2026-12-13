@@ -1,7 +1,7 @@
 /** Run against ./start.sh debug with Playwright and Chrome installed. */
 const assert = require('node:assert/strict');
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
-const base = 'http://127.0.0.1:8730';
+const base = process.env.OVERVIEW_URL || 'http://127.0.0.1:8730';
 
 async function check(browser, lang, width, theme) {
   const page = await browser.newPage({
@@ -37,7 +37,7 @@ async function check(browser, lang, width, theme) {
   const opener = page.locator('#researchOpen');
   await opener.waitFor();
   assert((await opener.boundingBox()).height >= 44);
-  assert.equal((await page.locator('#hmFilterSummary').innerText()).split(' · ').length, 3);
+  await page.locator('#hmMarketTypeTabs button[aria-pressed=true]').waitFor();
   await shot('start');
   await opener.click();
   const input = page.locator('#pickerQuery');
@@ -84,7 +84,7 @@ async function check(browser, lang, width, theme) {
   await page.waitForURL(/backtest\?symbol=BTC&type=crypto/);
   assert.equal(await page.locator('#btTypeSelect').inputValue(), 'crypto');
   assert.equal(await page.locator('#btSymbolInput').inputValue(), 'BTC');
-  const active = await page.locator('.tab-btn.active').boundingBox();
+  const active = await page.locator(width <= 900 ? '.tool-dock [aria-current]' : '.tab-btn.active').boundingBox();
   assert(active.x >= 0 && active.x + active.width <= width, JSON.stringify(active));
   await page.keyboard.press('Control+k');
   await fav.click();

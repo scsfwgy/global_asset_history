@@ -151,7 +151,7 @@ GlobalAssetHistory 是 Flask + 原生前端实现的金融数据分析站点，�
 | 功能 | 页面路径 | 主要前端模块 | 主要 API |
 | --- | --- | --- | --- |
 | 全局搜索与本地自选 | 主站工具和 ETF 独立页面 | `research.js`（⌘/Ctrl K，常用标的与收藏分栏，常见/近 7 天热搜币种，搜索结果直达工具，按类型和代码收藏，跨页传递 symbol、type、start、end） | `config`、`symbol-search`、`crypto-trends` |
-| 市场热力图（今日行情与报价时间） | `/heatmap` | `heatmap.js` | `market-pulse`、`heatmap` |
+| 市场总览（自选、多周期热力图、快捷详情） | `/heatmap` | `heatmap.js`、`tool-nav.js` | `market-pulse`、`heatmap`、`heatmap-preview` |
 | 历年涨跌幅（收益 + 最大回撤双指标、回撤风险分级着色及双面板趋势图） | `/yearly` | `price-change.js`、`drilldown.js`、`charts.js` | `yearly`、`monthly-batch`、`daily` |
 | 股票详情、月末持有期分析与同期对比 | `/detail` | `price-detail.js`、`holding.js` | `detail`、`holding-period`、`fundamentals-history` |
 | 美股对比 | `/stock-compare` | `stock-compare.js` | `symbol-search`、`stock-compare` |

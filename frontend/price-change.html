@@ -255,46 +255,53 @@
                 <div class="market-pulse-card pulse-skeleton"></div>
             </div>
         </section>
-        <!-- Collapsible filter bar -->
-        <button type="button" class="hm-filter-toggle" id="hmFilterToggle" aria-controls="hmFilterPanel" aria-expanded="false">
-            <span class="hm-filter-icon"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg></span>
-            <span data-i18n="heatmap.filters">筛选条件</span>
-            <span id="hmFilterSummary"></span>
-            <span class="hm-filter-arrow" aria-hidden="true">▸</span>
-        </button>
-        <div class="hm-filter-panel" id="hmFilterPanel" style="display:none;">
-            <div class="controls-bar" style="margin-bottom: 12px;">
-                <div class="control-group">
-                    <span class="control-label" data-i18n="heatmap.marketType">热力图类型</span>
-                    <select id="hmMarketType" class="pc-type-select">
-                        <option value="stock" selected data-i18n="heatmap.marketUS">美股市场</option>
-                        <option value="hk_stock" data-i18n="heatmap.marketHK">港股市场</option>
-                        <option value="global_stock" data-i18n="heatmap.marketGlobal">全球热门股票</option>
-                        <option value="crypto" data-i18n="heatmap.marketCrypto">数字货币</option>
-                        <option value="cn_stock" data-i18n="heatmap.marketCN">A股市场</option>
-                    </select>
-                    <span class="control-label" data-i18n="heatmap.period">统计周期</span>
-                    <select id="hmPeriod" class="pc-type-select">
-                        <option value="today" selected data-i18n="heatmap.periodToday">今日</option>
-                        <option value="week" data-i18n="heatmap.periodWeek">本周</option>
-                        <option value="month" data-i18n="heatmap.periodMonth">本月</option>
-                        <option value="quarter" data-i18n="heatmap.periodQuarter">本季</option>
-                        <option value="year" data-i18n="heatmap.periodYear">本年</option>
-                    </select>
-                    <span class="control-label" data-i18n="heatmap.sizeBy">块大小</span>
-                    <select id="hmSizeBy" class="pc-type-select">
-                        <option value="turnover" selected data-i18n="heatmap.sizeByTurnover">成交额</option>
+        <section id="hmFilterPanel" class="hm-toolbar">
+            <div class="hm-toolbar-top">
+                <select id="hmMarketType" aria-label="Market">
+                    <option value="watch">自选</option>
+                    <option value="stock" selected>美股</option>
+                    <option value="hk_stock">港股</option>
+                    <option value="cn_stock">A 股</option>
+                    <option value="crypto">数字货币</option>
+                    <option value="global_stock">全球</option>
+                </select>
+                <select id="hmPeriod" aria-label="Period">
+                    <option value="today">今日</option>
+                    <option value="week">本周</option>
+                    <option value="month">本月</option>
+                    <option value="quarter">本季</option>
+                    <option value="year">今年</option>
+                    <option value="1y">近1年</option>
+                    <option value="3y">近3年</option>
+                    <option value="5y">近5年</option>
+                    <option value="10y">近10年</option>
+                </select>
+            </div>
+            <div class="control-group">
+                <label id="hmMeasureLabel" hidden><select id="hmMeasure">
+                    <option value="cumulative" data-i18n="overview.cumulative">累计</option>
+                    <option value="annual" data-i18n="overview.annual">年化</option>
+                </select></label>
+                <label><span data-i18n="overview.size">面积</span>
+                    <select id="hmSizeBy">
+                        <option value="turnover" data-i18n="heatmap.sizeByTurnover">成交额</option>
                         <option value="market_cap" data-i18n="heatmap.sizeByMarketCap">市值</option>
                         <option value="return" data-i18n="heatmap.sizeByReturn">涨跌幅</option>
+                        <option value="equal" data-i18n="overview.equal">等面积</option>
                     </select>
-                    <button id="hmRefreshBtn" class="pc-btn primary" data-i18n="heatmap.query">查询</button>
-                    <button id="hmForceBtn" class="pc-btn" data-i18n-attr="title|heatmap.forceRefresh" data-i18n="heatmap.forceRefresh">🔄 强制刷新</button>
-                    <span class="pc-freshness" id="hmFreshness" style="display:none;"></span>
-                </div>
+                </label>
+                <select id="hmLimit">
+                    <option value="30">30</option><option value="50">50</option>
+                    <option value="0" data-i18n="overview.all">全部</option>
+                </select>
+                <select id="hmView">
+                    <option value="map">热力图</option><option value="list">列表</option>
+                </select>
+                <span class="pc-freshness" id="hmFreshness"></span>
+                <button id="hmForceBtn" type="button" data-i18n-attr="title|heatmap.forceRefresh" aria-label="Refresh">↻</button>
             </div>
-            <div id="hmStats" class="hm-stats" style="display:none;"></div>
-            <div id="hmLegend" class="hm-legend" style="display:none;"></div>
-        </div>
+            <div id="hmStats" class="hm-stats" style="display:none" aria-live="polite"></div>
+        </section>
         <div class="pc-error" id="hmError"></div>
         <div class="pc-loading" id="hmLoading">
             <div class="spinner"></div>
@@ -303,6 +310,8 @@
         <div id="hmTreemapWrap" class="hm-treemap-wrap">
             <svg id="hmTreemapSvg" class="hm-treemap-svg" preserveAspectRatio="xMidYMid meet"></svg>
         </div>
+        <div id="hmList" hidden></div>
+        <div id="hmLegend" class="hm-legend" style="display:none"></div>
         <div id="hmEmpty" class="pc-empty" style="display:none;">
             <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="opacity:.45; margin-bottom:8px; color: var(--apple-text-tertiary);"><line x1="12" y1="20" x2="12" y2="10"/><line x1="18" y1="20" x2="18" y2="4"/><line x1="6" y1="20" x2="6" y2="16"/></svg>
             <div data-i18n="heatmap.emptyPrompt">点击「查询」查看市场热力图</div>
@@ -4309,6 +4318,7 @@
     <script src="/js/knowledge-notices.js"></script>
     <script src="/js/api.js"></script>
     <script src="/js/research.js"></script>
+    <script src="/js/tool-nav.js"></script>
     <script src="/js/history.js"></script>
     <script src="/js/visitor-stats.js"></script>
     <script src="/js/vix-badge.js"></script>

@@ -1540,41 +1540,6 @@ button.market-pulse-card:hover {
             animation: pulseSkeleton 1.2s ease-in-out infinite;
         }
 @keyframes pulseSkeleton { to { transform: translateX(100%); } }
-.hm-filter-toggle {
-            display: flex;
-            align-items: center;
-            gap: 6px;
-            padding: 9px 12px;
-            text-align: left;
-            max-width: 100%;
-            font-family: inherit;
-            margin-bottom: 8px;
-            border-radius: var(--radius-md);
-            cursor: pointer;
-            user-select: none;
-            font-size: 14px;
-            color: var(--apple-text-secondary);
-            background: var(--apple-overlay-subtle);
-            border: 1px solid var(--apple-divider);
-            width: fit-content;
-            transition: color var(--transition-fast), background var(--transition-fast);
-        }
-.hm-filter-toggle:hover {
-            color: var(--apple-text-secondary);
-            background: var(--apple-blue-soft);
-        }
-#hmFilterSummary { color:var(--apple-text-primary); font-weight:500; margin-left:4px; }
-.hm-filter-toggle [data-i18n] { white-space:nowrap; }
-.hm-filter-icon {
-            font-size: 13px;
-        }
-.hm-filter-arrow {
-            font-size: 10px;
-            transition: transform 0.2s ease;
-        }
-.hm-filter-panel {
-            margin-bottom: 12px;
-        }
 .hm-treemap-wrap {
             width: 100%;
             margin-top: 8px;
@@ -1643,48 +1608,6 @@ button.market-pulse-card:hover {
 .hm-treemap-wrap.hm-entering .hm-treemap-svg text.hm-label {
             animation: hmLabelFade 0.35s ease-out backwards;
         }
-/* ── HTML tooltip overlay ── */
-.hm-tooltip {
-            position: fixed;
-            z-index: 9999;
-            pointer-events: none;
-            min-width: 168px;
-            padding: 10px 14px;
-            border-radius: 10px;
-            background: var(--apple-tooltip-bg);
-            border: 1px solid var(--apple-tooltip-border);
-            color: var(--apple-tooltip-text);
-            font-size: 12px;
-            line-height: 1.5;
-            box-shadow: var(--apple-shadow-popover);
-            -webkit-backdrop-filter: blur(10px);
-            backdrop-filter: blur(10px);
-        }
-.hm-tooltip .hm-tt-sym {
-            font-size: 14px;
-            font-weight: 700;
-            margin-bottom: 6px;
-            color: var(--apple-text-primary);
-        }
-.hm-tooltip .hm-tt-name {
-            font-size: 11px;
-            font-weight: 500;
-            color: var(--apple-text-tertiary);
-        }
-.hm-tooltip .hm-tt-row {
-            display: flex;
-            justify-content: space-between;
-            gap: 18px;
-            margin-top: 3px;
-        }
-.hm-tooltip .hm-tt-label { color: var(--apple-text-tertiary); }
-.hm-tooltip .hm-tt-val {
-            font-variant-numeric: tabular-nums;
-            font-weight: 600;
-            color: var(--apple-text-primary);
-        }
-.hm-tooltip .hm-tt-up { color: var(--data-positive); }
-.hm-tooltip .hm-tt-down { color: var(--data-negative); }
 .hm-legend {
             display: flex;
             align-items: center;
@@ -1718,19 +1641,7 @@ button.market-pulse-card:hover {
             margin-bottom: 8px;
             flex-wrap: wrap;
         }
-.hm-stat-card {
-            display: flex;
-            align-items: center;
-            gap: 6px;
-            padding: 6px 12px;
-            background: var(--apple-surface-1);
-            border: 1px solid var(--apple-divider);
-            border-radius: var(--radius-md);
-            font-size: 11px;
-            color: var(--apple-text-secondary);
-            box-shadow: 0 1px 2px rgba(0,0,0,0.04);
-        }
-.hm-stats.hm-stats-entering .hm-stat-card {
+.hm-stats.hm-stats-entering .hm-breadth {
             /* Entrance animation: fade + slide up */
             animation: hmStatEnter 0.4s cubic-bezier(0.2, 0.8, 0.3, 1) backwards;
         }
@@ -1743,24 +1654,6 @@ button.market-pulse-card:hover {
                 opacity: 1;
                 transform: translateY(0);
             }
-        }
-.hm-stat-card:nth-child(1) { animation-delay: 0ms; }
-.hm-stat-card:nth-child(2) { animation-delay: 60ms; }
-.hm-stat-card:nth-child(3) { animation-delay: 120ms; }
-.hm-stat-card:nth-child(4) { animation-delay: 180ms; }
-.hm-stat-icon {
-            font-size: 16px;
-            font-weight: 700;
-        }
-.hm-stat-label {
-            font-size: 11px;
-            color: var(--apple-text-tertiary);
-        }
-.hm-stat-val {
-            font-family: var(--font-display);
-            font-variant-numeric: tabular-nums;
-            font-weight: 700;
-            font-size: 14px;
         }
 .hm-stat-up { color: var(--data-positive); }
 .hm-stat-down { color: var(--data-negative); }
@@ -1787,23 +1680,6 @@ button.market-pulse-card:hover {
             .hm-legend { gap: 6px; font-size: 10px; }
             .hm-legend-cell { width: 14px; height: 14px; }
             .hm-legend-label { font-size: 9px; }
-            .hm-stats {
-                gap: 8px;
-                margin-top: 12px;
-                /* 2×2 grid on mobile for compactness */
-                display: grid;
-                grid-template-columns: 1fr 1fr;
-            }
-            .hm-stat-card {
-                padding: 8px 10px;
-                font-size: 11px;
-                flex-direction: column;
-                align-items: flex-start;
-                gap: 3px;
-            }
-            .hm-stat-icon { font-size: 14px; }
-            .hm-stat-val { font-size: 13px; }
-            .hm-stat-label { font-size: 10px; }
         }
 
 /* Recent-queries history (detail / backtest / crash / download) */
@@ -2466,4 +2342,37 @@ body:has(#assetPicker[open]) { overflow:hidden; }
     .picker-coins:not([hidden]) { gap:5px; font-size:13px; }
     .picker-coins span { flex-basis:100%; }
     .picker-coins a { padding:8px 0; flex:1; text-align:center; }
+}
+
+/* Tool navigation */
+.tool-dock,.tool-heading { display:none; }
+.tool-nav,.tool-dock,.tool-sheet,#tab-heatmap { --tool-accent:#65b5ff; }
+[data-theme="light"] :is(.tool-nav,.tool-dock,.tool-sheet,#tab-heatmap) { --tool-accent:#0065c9; }
+.tool-nav svg,.tool-dock svg { width:18px; height:18px; flex:none; }
+.tool-sheet {
+    width:min(100%,540px); max-width:100%; margin:auto auto 0; padding:18px 18px calc(24px + env(safe-area-inset-bottom));
+    max-height:88dvh; border:0; border-radius:24px 24px 0 0; background:var(--apple-surface-1);
+    color:var(--apple-text-primary); overscroll-behavior:contain;
+}
+.tool-sheet::backdrop { background:rgba(0,0,0,.42); backdrop-filter:blur(4px); }
+.tool-sheet header { display:flex; align-items:center; justify-content:space-between; font-size:19px; }
+.tool-sheet button { background:var(--apple-overlay); color:inherit; font:inherit; width:36px; height:36px; border:0; border-radius:50%; }
+.tool-sheet section { display:grid; grid-template-columns:repeat(3,1fr); gap:7px; margin-top:15px; font-size:13px; }
+.tool-sheet section strong { grid-column:1/-1; color:var(--apple-text-secondary); }
+.tool-sheet a { display:grid; place-items:center; text-decoration:none; color:inherit; background:var(--apple-overlay); border-radius:11px; padding:6px; text-align:center; min-height:46px; }
+.tool-sheet [aria-current] { color:var(--tool-accent); background:var(--apple-blue-soft); }
+body:has(.tool-sheet[open]) { overflow:hidden; }
+@media(max-width:900px) {
+    body:has(.tool-dock) { padding-bottom:calc(68px + env(safe-area-inset-bottom)); }
+    .tool-dock {
+        display:grid; grid-template-columns:repeat(5,1fr); position:fixed; inset:auto 0 0; z-index:90;
+        background:var(--apple-surface-1); border-top:1px solid var(--apple-divider);
+        padding:5px 6px calc(5px + env(safe-area-inset-bottom));
+    }
+    .tool-dock > * { font:inherit; font-size:12px; display:flex; align-items:center; justify-content:center;
+        flex-direction:column; gap:4px; height:49px; background:none; text-decoration:none;
+        border:0; color:var(--apple-text-secondary); cursor:pointer; }
+    .tool-dock svg { width:21px; height:21px; }
+    .tool-dock :is([aria-current],.selected) { color:var(--tool-accent); font-weight:600; }
+    .tool-dock button:first-of-type svg { color:white; background:var(--apple-blue); padding:5px; width:33px; height:33px; border-radius:50%; margin-top:-12px; }
 }

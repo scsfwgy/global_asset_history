@@ -12,6 +12,7 @@ from flask import Blueprint, jsonify, request
 from service.price_change import cache_store
 from service.price_change.common import normalize_asset_symbol
 from service.price_change.config import coingecko_ids
+from service.price_change.heatmap_metrics import TRAILING, preview
 from service.price_change.crypto_trends import record_search, trending_symbols
 from service.price_change.fx import FX_CURRENCIES as _SHARED_FX_CURRENCIES
 from service.price_change.homepage_quotes import iso_time
@@ -436,12 +437,13 @@ def _heatmap_cache_key(
     market_type: str | None = None,
 ) -> str:
     """Stable cache key for heatmap results."""
-    sym_keys = sorted(
+    # Equal-area watchlists preserve user order, including when limiting visible tiles.
+    sym_keys = [
         f"{s.get('symbol','').strip().upper()}|{s.get('type','stock').strip().lower()}"
         for s in symbols
-    )
+    ]
     raw = (
-        f"hm:{market_type or 'legacy'}:{period}:{auto_top_n}:"
+        f"hm:v2:{market_type or 'legacy'}:{period}:{auto_top_n}:"
         f"{int(include_market_cap)}:{','.join(sym_keys)}"
     )
     return hashlib.md5(raw.encode()).hexdigest()
@@ -487,6 +489,18 @@ def _set_cached_heatmap(cache_key: str, result: dict) -> None:
     )
 
 
+@price_change_bp.route("/heatmap-preview", methods=["POST"])
+def heatmap_preview():
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return jsonify({"error": "expected an asset"}), 400
+    kind = body.get("type")
+    symbol = str(body.get("symbol") or "").strip().upper()
+    if kind not in ("stock", "hk_stock", "global_stock", "cn_stock", "crypto") or not re.fullmatch(r"[A-Z0-9.^=_&-]{1,30}", symbol):
+        return jsonify({"error": "invalid asset"}), 400
+    return jsonify(preview(_fetch_daily_series_cached(symbol, kind)))
+
+
 @price_change_bp.route("/heatmap", methods=["POST"])
 def heatmap():
     """Return treemap heatmap data: per-symbol return + turnover over a period.
@@ -494,7 +508,7 @@ def heatmap():
     Request body:
         {"symbols": [{"symbol": "AAPL", "type": "stock"}, ...],
          "market_type": "stock|hk_stock|global_stock|crypto|cn_stock",
-         "period": "today|week|month|quarter|year",
+         "period": "today|week|month|quarter|year|1y|3y|5y|10y",
          "auto_top_n": 20,              # legacy: limit automatic US selection
          "include_market_cap": true,    # optional: attach best-effort market cap
          "force": true}                  # optional: bypass cache
@@ -525,7 +539,7 @@ def heatmap():
             "error": "symbols list is required (or set market_type/auto_top_n)"
         }), 400
 
-    valid_periods = {"today", "week", "month", "quarter", "year"}
+    valid_periods = {"today", "week", "month", "quarter", "year", *TRAILING}
     if period not in valid_periods:
         return jsonify({"error": f"period must be one of: {', '.join(sorted(valid_periods))}"}), 400
 

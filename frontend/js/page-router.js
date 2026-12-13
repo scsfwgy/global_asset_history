@@ -185,18 +185,7 @@
             function showKnowledgeSub(sub) {
                 document.querySelectorAll('#kbSubTabs .transfer-tab').forEach(function(b) { b.classList.remove('active'); });
                 var btn = document.querySelector('#kbSubTabs .transfer-tab[data-kb-tab="' + sub + '"]');
-                if (btn) {
-                    btn.classList.add('active');
-                    // Keep deep-linked tools visible without scrolling the document vertically.
-                    var bar = btn.closest('.tab-bar');
-                    if (bar && bar.scrollWidth > bar.clientWidth) {
-                        var box = btn.getBoundingClientRect();
-                        var bounds = bar.getBoundingClientRect();
-                        if (box.left < bounds.left || box.right > bounds.right) {
-                            bar.scrollLeft += box.left - bounds.left - (bounds.width - box.width) / 2;
-                        }
-                    }
-                }
+                if (btn) btn.classList.add('active');
                 document.querySelectorAll('#tab-knowledge .kb-sub-panel').forEach(function(p) { p.style.display = 'none'; });
                 var panel = getKnowledgePanel(sub);
                 if (panel) panel.style.display = 'block';
@@ -392,18 +381,7 @@
                 document.querySelectorAll('.tab-panel').forEach(function(p) { p.classList.remove('active'); });
 
                 var btn = document.querySelector('.tab-btn[data-tab="' + tabName + '"]');
-                if (btn) {
-                    btn.classList.add('active');
-                    // Keep deep-linked tools visible without scrolling the document vertically.
-                    var bar = btn.closest('.tab-bar');
-                    if (bar && bar.scrollWidth > bar.clientWidth) {
-                        var box = btn.getBoundingClientRect();
-                        var bounds = bar.getBoundingClientRect();
-                        if (box.left < bounds.left || box.right > bounds.right) {
-                            bar.scrollLeft += box.left - bounds.left - (bounds.width - box.width) / 2;
-                        }
-                    }
-                }
+                if (btn) btn.classList.add('active');
 
                 var panel = document.getElementById('tab-' + tabName);
                 if (panel) panel.classList.add('active');

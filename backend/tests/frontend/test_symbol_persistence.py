@@ -47,7 +47,10 @@ def test_heatmap_uses_market_types_without_symbol_or_top_n_controls():
     assert "flex-wrap: wrap;" in styles
     for market_type in ("stock", "hk_stock", "global_stock", "crypto", "cn_stock"):
         assert f'value="{market_type}"' in page
-    assert '["stock", "hk_stock", "global_stock", "crypto", "cn_stock"]' in script
+    assert 'value="watch"' in page
+    assert 'body.symbols = gahResearch.favorites()' in script
+    assert 'delete body.market_type' in script
+    assert 'hmPhone.matches ? "30" : "0"' in script
     assert 'url.searchParams.set("type", marketType || d.type || "stock")' in script
     assert "hmJumpToDetail(tooltipData[idx], result.market_type)" in script
     assert 'location.assign(url)' in script
@@ -80,7 +83,7 @@ def test_heatmap_background_refresh_skips_entrance_animations_to_prevent_flicker
     assert 'hmStats.classList.add("hm-stats-entering");' in script
     assert ".hm-treemap-wrap.hm-entering .hm-treemap-svg g.hm-cell" in styles
     assert ".hm-treemap-wrap.hm-entering .hm-treemap-svg text.hm-label" in styles
-    assert ".hm-stats.hm-stats-entering .hm-stat-card" in styles
+    assert ".hm-stats.hm-stats-entering .hm-breadth" in styles
     assert 'hmStats.style.display = "none";\n  void hmStats.offsetWidth;' not in script
 
 

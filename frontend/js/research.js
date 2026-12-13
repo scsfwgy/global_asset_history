@@ -7,7 +7,7 @@
   const tools = {detail:"returnDetail", yearly:"yearlyReturns", backtest:"backtest", crash:"crashStats", download:"dataDownload", "stock-compare":"stockCompare"};
   const t = k => __("research." + k);
   const market = type => __("yearly.assetType" + markets[type]);
-  const toolLabel = tool => __("tab." + tools[tool]);
+  const toolLabel = tool => tool === "stock-compare" ? __("tab.stockCompare") : __("toolsNav." + tool);
   const active = document.querySelector(".tab-btn.active")?.dataset.tab;
   const id = item => item.type + ":" + item.symbol;
   function normalize(item) {

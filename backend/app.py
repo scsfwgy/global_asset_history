@@ -508,7 +508,7 @@ KNOWLEDGE_SUBTAB_I18N_KEYS = {
 
 COMMON_PAGE_SCRIPTS = {
     "i18n.js", "feature-updates.js", "knowledge-notices.js", "api.js", "history.js", "research.js",
-    "visitor-stats.js", "site-settings.js", "vix-badge.js", "page-init.js", "page-router.js",
+    "visitor-stats.js", "site-settings.js", "vix-badge.js", "page-init.js", "page-router.js", "tool-nav.js",
 }
 
 TAB_PAGE_SCRIPTS = {

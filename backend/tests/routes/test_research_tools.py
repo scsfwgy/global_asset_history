@@ -1,4 +1,6 @@
 """Regression checks for the server-rendered research tools and API contracts."""
+from types import SimpleNamespace
+
 import pytest
 
 
@@ -9,6 +11,7 @@ def test_picker_and_holding_scripts_survive_route_pruning(client, lang):
         assert response.status_code == 200
         page = response.get_data(as_text=True)
         assert 'id="researchOpen"' in page
+        assert '/js/tool-nav.js' in page
         assert page.index("/js/api.js") < page.index("/js/research.js")
         assert ('id="holding"' in page) == (path == "detail")
         assert ("/js/holding.js" in page) == (path == "detail")
@@ -38,3 +41,11 @@ def test_download_rejects_unknown_basis(client):
     })
     assert response.status_code == 400
     assert "basis" in response.json["error"]
+
+
+def test_preview_validates_input(client, monkeypatch):
+    monkeypatch.setattr("routes.price_change._fetch_daily_series_cached", lambda *_: SimpleNamespace(timestamps=[], closes=[]))
+    url = "/api/price-change/heatmap-preview"
+    assert client.post(url, json={"symbol": "0700.HK", "type": "hk_stock"}).json == {}
+    assert client.post(url, json={"symbol": "AAPL", "type": "watch"}).status_code == 400
+    assert client.post(url, json={"symbol": "../", "type": "stock"}).status_code == 400

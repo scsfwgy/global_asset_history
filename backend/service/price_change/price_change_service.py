@@ -13,6 +13,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Callable, Dict, List, Optional, Tuple
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from .heatmap_metrics import TRAILING, change as heatmap_change, years_before
 from .calculations import (
     _build_equity_curve,
     _compute_daily_returns_for_month,
@@ -3114,7 +3115,10 @@ _PERIOD_LABELS = {
 def _period_start_ts(period: str) -> int:
     """Return the UTC timestamp for the start of the given period."""
     now = datetime.now(timezone.utc)
-    if period == "today":
+    if period in TRAILING:
+        anchor = years_before(now.date(), TRAILING[period])
+        dt = datetime.combine(anchor, datetime.min.time(), tzinfo=timezone.utc)
+    elif period == "today":
         dt = now.replace(hour=0, minute=0, second=0, microsecond=0)
     elif period == "week":
         # Monday of current week
@@ -3138,6 +3142,8 @@ def _period_start_ts(period: str) -> int:
 def _period_label(period: str) -> str:
     """Return a human-readable label for the period."""
     now = datetime.now(timezone.utc)
+    if period in TRAILING:
+        return period
     if period == "today":
         return now.strftime("%Y-%m-%d")
     elif period == "week":
@@ -3998,19 +4004,29 @@ def fetch_heatmap_data(
 
         in_range = [p for p in all_pts if start_ts <= p[0] <= end_ts]
 
-        # Return needs 2 points. For "today" the range usually holds only the
-        # current day's candle (1 point) → fall back to the last 2 trading days
-        # so we still show today's move vs the previous close.
-        return_pts = in_range if len(in_range) >= 2 else all_pts[-2:]
-        if len(return_pts) >= 2:
-            first_close = return_pts[0][1]
-            last_close = return_pts[-1][1]
-            if first_close and first_close != 0:
-                result["return_pct"] = round((last_close / first_close - 1) * 100, 2)
-
-        # Turnover: prefer the in-range window; if empty (no point in period),
-        # use the most recent point so the cell still has a size.
-        turnover_pts = in_range if in_range else all_pts[-1:]
+        # Calendar periods include the first trading day's move. Trailing
+        # periods use the close on/before the anniversary, never a shorter window.
+        anchor = datetime.fromtimestamp(start_ts, timezone.utc).date()
+        years = TRAILING.get(period)
+        if not years:
+            anchor -= timedelta(days=1)
+        points = [(datetime.fromtimestamp(ts, timezone.utc).date(), price)
+                  for ts, price, _ in all_pts if ts <= end_ts and price > 0 and math.isfinite(price)]
+        if not points or (datetime.fromtimestamp(end_ts, timezone.utc).date() - points[-1][0]).days > 14:
+            return result
+        pct = heatmap_change(points, anchor)
+        if pct is not None:
+            result["return_pct"] = round(pct, 2)
+            if years:
+                result["annualized_pct"] = round(((1 + pct / 100) ** (1 / years) - 1) * 100, 2)
+        last_day, close = points[-1]
+        result["trade_date"] = last_day.isoformat()
+        result["price"] = close
+        anniversary = years_before(last_day, 1)
+        if heatmap_change(points, anniversary) is not None:
+            result["year_high"] = close >= max(value for day, value in points if day >= anniversary)
+        result["deep_loss"] = close <= 0.8 * max(value for _, value in points)
+        turnover_pts = in_range
         total_turnover = 0.0
         has_volume = False
         for _, close, vol in turnover_pts:
@@ -4060,7 +4076,7 @@ def fetch_heatmap_data(
     ordered = list(top_auto)
     for sym, atype in unique_entries:
         if sym in user_symbols_set:
-            match = next((r for r in user_results if r["symbol"] == sym), None)
+            match = next((r for r in user_results if r["symbol"] == sym and r["type"] == atype), None)
             if match and match not in ordered:
                 ordered.append(match)
 
