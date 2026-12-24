@@ -13,35 +13,70 @@ def clear_quote_cache(monkeypatch):
     monkeypatch.setattr(homepage_quotes, "_cache", {source: {} for source in homepage_quotes._locks})
 
 
-@pytest.mark.parametrize(("symbol", "pair"), [("BTC", "BTCUSDT"), ("TON", "GRAMUSDT")])
-def test_binance_uses_previous_completed_close_and_reuses_it_for_the_same_day(monkeypatch, symbol, pair):
-    today = datetime(2026, 11, 10, tzinfo=timezone.utc)
-    midnight_ms = int(today.timestamp() * 1000)
+@pytest.mark.parametrize(
+    ("symbol", "pair", "change_str", "expected_change"),
+    [
+        ("BTC", "BTCUSDT", "-2.35", -2.35),
+        ("TON", "GRAMUSDT", "0.00", 0.0),
+    ],
+)
+def test_binance_uses_24h_rolling_ticker_in_single_request(
+    monkeypatch, symbol, pair, change_str, expected_change
+):
+    now = datetime(2026, 11, 10, 12, 30, tzinfo=timezone.utc)
+    close_ms = int(now.timestamp() * 1000)
     clock = Mock(wraps=datetime)
-    clock.now.return_value = today
+    clock.now.return_value = now
     monkeypatch.setattr(fetchers, "datetime", clock)
     current = Mock()
-    current.json.return_value = [{
-        "symbol": pair, "lastPrice": "101", "openPrice": "99", "priceChangePercent": "2",
-        "quoteVolume": "1200000", "count": 20, "openTime": midnight_ms,
-    }]
-    candle = Mock()
-    candle.json.return_value = [[0, "98", "102", "96", "100", "12", midnight_ms - 1]]
-    get = Mock(side_effect=[current, candle, current])
+    current.json.return_value = [
+        {
+            "symbol": pair,
+            "lastPrice": "101",
+            "priceChangePercent": change_str,
+            "quoteVolume": "1200000",
+            "count": 20,
+            "closeTime": close_ms,
+        },
+        {
+            "symbol": "ETHUSDT",
+            "lastPrice": "2500",
+            "priceChangePercent": "1.50",
+            "quoteVolume": "0",
+            "count": 0,
+            "closeTime": close_ms,
+        },
+    ]
+    get = Mock(return_value=current)
     monkeypatch.setattr(fetchers._session, "get", get)
 
-    result = fetchers.fetch_binance_home_quotes([symbol], {})
+    result = fetchers.fetch_binance_home_quotes([symbol, "ETH"], {})
+    assert len(result) == 1
     quote = result[0]
-    assert quote["price"] == 101
-    assert quote["change_pct"] == pytest.approx(1)
-    assert quote["turnover"] == 1200000
-    assert "trade_time" not in quote
     assert quote["symbol"] == symbol
-    assert get.call_args.kwargs["params"]["endTime"] == midnight_ms - 1
-    assert get.call_args.kwargs["params"]["symbol"] == pair
+    assert quote["price"] == 101
+    assert quote["change_pct"] == pytest.approx(expected_change)
+    assert quote["turnover"] == 1200000
+    assert quote["trade_date"] == "2026-11-10"
+    assert quote["trade_time"] == pytest.approx(close_ms / 1000.0)
+    assert get.call_count == 1
+    assert get.call_args.args[0].endswith("/api/v3/ticker/24hr")
+    assert "timeZone" not in get.call_args.kwargs["params"]
 
-    assert fetchers.fetch_binance_home_quotes([symbol], {symbol: quote}) == result
-    assert get.call_count == 3
+
+def test_binance_cache_stays_fresh_across_utc_midnight_within_ttl(monkeypatch):
+    # 2026-11-10 23:59:50 UTC -> 20 seconds later is 2026-11-11 00:00:10 UTC
+    now = [int(datetime(2026, 11, 10, 23, 59, 50, tzinfo=timezone.utc).timestamp())]
+    monkeypatch.setattr(homepage_quotes.time, "time", lambda: now[0])
+    monkeypatch.setattr(homepage_quotes.cache_store, "cache_get", lambda _k: None)
+    monkeypatch.setattr(homepage_quotes.cache_store, "cache_set", lambda _k, _v, _ttl: None)
+    fetch = Mock(return_value=[{"symbol": "BTC", "price": 95000, "change_pct": 1.25}])
+
+    first = homepage_quotes.cached_quotes("binance-quote", ["BTC"], fetch)["BTC"]
+    now[0] += 20
+    second = homepage_quotes.cached_quotes("binance-quote", ["BTC"], fetch)["BTC"]
+    assert second == first
+    assert fetch.call_count == 1
 
 
 def test_tencent_uses_previous_close_exchange_timestamp_and_actual_turnover(monkeypatch):

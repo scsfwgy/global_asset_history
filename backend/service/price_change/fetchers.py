@@ -278,59 +278,42 @@ def _binance_home_pair(symbol: str) -> str:
     return _binance_pair("GRAM" if symbol in {"TON", "TONUSDT"} else symbol)
 
 
-def fetch_binance_home_quotes(symbols: list[str], previous: dict) -> list[dict]:
-    """Fetch a batch of UTC-day quotes and fill the previous completed close."""
+def fetch_binance_home_quotes(symbols: list[str], _previous: dict) -> list[dict]:
+    """Fetch a batch of 24h rolling ticker quotes matching Binance's default display."""
     base_url = binance_base_url()
     pairs = {_binance_home_pair(symbol): symbol for symbol in symbols if symbol.isascii() and symbol.isalnum()}
     if not pairs:
         return []
     response = _session.get(
-        f"{base_url}/api/v3/ticker/tradingDay",
-        params={"symbols": json.dumps(list(pairs), separators=(",", ":")), "timeZone": "0"},
+        f"{base_url}/api/v3/ticker/24hr",
+        params={"symbols": json.dumps(list(pairs), separators=(",", ":"))},
         timeout=_HOME_QUOTE_TIMEOUT,
     )
     response.raise_for_status()
     fetched = datetime.now(timezone.utc)
-    today = fetched.date()
-    midnight_ms = int(datetime.combine(today, datetime.min.time(), tzinfo=timezone.utc).timestamp() * 1000)
     quotes = []
     for row in response.json():
         symbol = pairs.get(row.get("symbol"))
         price = quote_number(row.get("lastPrice"))
-        if not symbol or not price or price < 0 or not row.get("count") or row.get("openTime") != midnight_ms:
+        if not symbol or not price or price <= 0 or not row.get("count"):
             continue
-        quotes.append({
-            "symbol": symbol, "price": price, "trade_date": today.isoformat(),
-            "turnover": quote_number(row.get("quoteVolume")), "currency": "USDT",
+        change_pct = quote_number(row.get("priceChangePercent"))
+        close_time_ms = quote_number(row.get("closeTime"))
+        trade_time = close_time_ms / 1000.0 if close_time_ms and close_time_ms > 0 else None
+        trade_dt = datetime.fromtimestamp(trade_time, tz=timezone.utc) if trade_time else fetched
+        quote = {
+            "symbol": symbol,
+            "price": price,
+            "change_pct": change_pct,
+            "trade_date": trade_dt.date().isoformat(),
+            "turnover": quote_number(row.get("quoteVolume")),
+            "currency": "USDT",
             "fetched_ts": fetched.timestamp(),
-        })
-
-    def add_change(quote: dict) -> dict:
-        symbol = quote["symbol"]
-        old = previous.get(symbol, {})
-        close = old.get("reference_close") if old.get("trade_date") == quote["trade_date"] else None
-        if close is None:
-            try:
-                result = _session.get(
-                    f"{base_url}/api/v3/klines",
-                    params={"symbol": _binance_home_pair(symbol), "interval": "1d",
-                            "endTime": midnight_ms - 1, "limit": 1},
-                    timeout=_HOME_QUOTE_TIMEOUT,
-                )
-                result.raise_for_status()
-                candles = result.json()
-                if candles and candles[0][6] == midnight_ms - 1:
-                    close = quote_number(candles[0][4])
-            except Exception as exc:
-                logger.warning("Binance previous close failed for %s: %s", symbol, exc)
-        return {
-            **quote,
-            "reference_close": close,
-            "change_pct": (quote["price"] / close - 1) * 100 if close and close > 0 else None,
         }
-
-    with ThreadPoolExecutor(max_workers=8) as executor:
-        return list(executor.map(add_change, quotes))
+        if trade_time is not None:
+            quote["trade_time"] = trade_time
+        quotes.append(quote)
+    return quotes
 
 
 def _fetch_crypto(symbol: str) -> Dict[str, float]:

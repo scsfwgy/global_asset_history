@@ -32,11 +32,8 @@ def iso_time(timestamp) -> str:
     return datetime.fromtimestamp(timestamp, tz=timezone.utc).isoformat()
 
 
-def _is_fresh(snapshot: dict, source: str, now: float, ttl: int) -> bool:
-    stamp = snapshot["ts"]
-    return now - stamp < ttl and (
-        source != "binance-quote" or int(now // 86400) == int(stamp // 86400)
-    )
+def _is_fresh(snapshot: dict, _source: str, now: float, ttl: int) -> bool:
+    return now - snapshot["ts"] < ttl
 
 
 def cached_quotes(
@@ -49,7 +46,7 @@ def cached_quotes(
     if not symbols:
         return {}
     digest = hashlib.sha256(json.dumps(sorted(symbols)).encode()).hexdigest()[:24]
-    key = f"homepage-quotes:v1:{source}:{digest}"
+    key = f"homepage-quotes:v2:{source}:{digest}"
     ttl = _FORCE_COOLDOWN if force else QUOTE_TTL
 
     with _locks[source]:
