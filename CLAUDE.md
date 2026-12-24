@@ -153,7 +153,7 @@ GlobalAssetHistory 是 Flask + 原生前端实现的金融数据分析站点，�
 | 全局搜索、自选与一键分享 | 主站工具和 ETF 独立页面 | `research.js`（⌘/Ctrl K，常用标的与收藏分栏，常见/近 7 天热搜币种，搜索结果直达工具）、`share-state.js`（顶栏一键分享，将当前工具的分析参数编码为 URL 查询参数，打开即自动还原并加载数据） | `config`、`symbol-search`、`crypto-trends` |
 | 市场总览（自选、多周期热力图、快捷详情） | `/heatmap` | `heatmap.js`、`tool-nav.js` | `market-pulse`、`heatmap`、`heatmap-preview` |
 | 历年涨跌幅（收益 + 最大回撤双指标、回撤风险分级着色及双面板趋势图） | `/yearly` | `price-change.js`、`drilldown.js`、`charts.js` | `yearly`、`monthly-batch`、`daily` |
-| 股票详情、月末持有期分析与同期对比 | `/detail` | `price-detail.js`、`holding.js` | `detail`、`holding-period`、`fundamentals-history` |
+| 股票详情、当前水位仪表盘、月末持有期分析与同期对比 | `/detail` | `price-detail.js`、`holding.js` | `detail`、`holding-period`、`fundamentals-history` |
 | 美股对比 | `/stock-compare` | `stock-compare.js` | `symbol-search`、`stock-compare` |
 | 数据下载（按日统一原始或复权 OHLC 后聚合） | `/download` | `data-download.js` | `symbol-search`、`history-download` |
 | 投资回测（单标的/投资组合 + DCA/VCA + 持有压力 + 多标的对比 + 动画录制） | `/backtest` | `backtest.js` | `backtest`（详情支持单标的与多币种投资组合定期再平衡、DCA 与 VCA 价值平均策略；对比面板并行调用同接口多标的动画对比，可录制含图表与图例的 mp4） |

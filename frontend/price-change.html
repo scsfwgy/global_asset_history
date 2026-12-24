@@ -473,6 +473,18 @@
                 <div id="pdOverviewPanel">
                 <section class="pd-asset-header" id="pdAssetHeader"></section>
                 <div id="assetActions" class="research-row"></div>
+                <section class="pd-analysis-section pd-position-section" id="pdPositionSection" style="display:none;">
+                    <div class="pd-analysis-head pd-position-head">
+                        <div>
+                            <div class="pd-analysis-title" data-i18n="detail.positionTitle">当前水位仪表盘</div>
+                            <div class="pd-analysis-description" data-i18n="detail.positionDescription">从历史高点回撤、近 52 周区间、200 日均线偏离与估值分位快速定位当前所处位置。</div>
+                        </div>
+                        <span class="pd-position-badge" id="pdPositionBadge"></span>
+                    </div>
+                    <div class="pd-position-grid" id="pdPositionGrid"></div>
+                    <div class="pd-position-history" id="pdPositionHistory" hidden></div>
+                    <p class="pd-analysis-footnote" id="pdPositionNote"></p>
+                </section>
                 <section id="holding" class="pd-analysis-section">
                     <div class="research-row">
                         <h2 class="pd-analysis-title" data-i18n="research.holding">持有期分析</h2>

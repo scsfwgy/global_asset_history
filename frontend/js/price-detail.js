@@ -9,6 +9,7 @@
   var _paramsCollapsed = false;
   var _barChartHeight = 220;
   var _lastBarChartResult = null;
+  var _lastPositionResult = null;
   var _lastStockHistoryResult = null;
   var _stockHistoryCache = null;
   var _fundamentalsHistoryCache = Object.create(null);
@@ -644,6 +645,272 @@
         + '</div><div class="pd-analysis-meta">'
         + escapeHtml(card.meta || "") + '</div></div>';
     }).join("");
+  }
+
+  function clampNumber(value, min, max) {
+    return Math.max(min, Math.min(max, value));
+  }
+
+  function renderPosition(result, fundamentalsHistory) {
+    var section = $("pdPositionSection");
+    var badgeEl = $("pdPositionBadge");
+    var grid = $("pdPositionGrid");
+    var historyEl = $("pdPositionHistory");
+    var note = $("pdPositionNote");
+    if (!section || !grid || !historyEl || !note) return;
+
+    var pos = result && result.position ? result.position : null;
+    if (!pos || pos.current_drawdown_pct == null) {
+      _lastPositionResult = null;
+      section.style.display = "none";
+      grid.innerHTML = "";
+      historyEl.innerHTML = "";
+      historyEl.hidden = true;
+      note.textContent = "";
+      return;
+    }
+    _lastPositionResult = result;
+
+    var dd = Number(pos.current_drawdown_pct);
+    if (badgeEl) {
+      var badgeClass = "is-high";
+      var badgeKey = "detail.positionZoneHigh";
+      if (dd <= -20) {
+        badgeClass = "is-bear";
+        badgeKey = "detail.positionZoneBear";
+      } else if (dd <= -10) {
+        badgeClass = "is-correction";
+        badgeKey = "detail.positionZoneCorrection";
+      } else if (dd < -2) {
+        badgeClass = "is-pullback";
+        badgeKey = "detail.positionZonePullback";
+      }
+      badgeEl.className = "pd-position-badge " + badgeClass;
+      badgeEl.textContent = __(badgeKey);
+    }
+
+    var cardsHtml = [];
+
+    // 1. ATH drawdown card
+    var ddVisualPct = clampNumber(Math.abs(Math.min(0, dd)) / 50 * 100, 0, 100);
+    var ddPosPct = clampNumber(100 - ddVisualPct, 0, 100);
+    var athTag = dd >= -0.05
+      ? __("detail.positionAtAth")
+      : __("detail.positionDaysSinceAth", { days: pos.days_since_ath != null ? pos.days_since_ath : 0 });
+    var athMeta = pos.ath_date
+      ? __("detail.positionAthMeta", {
+        date: pos.ath_date,
+        price: formatPrice(pos.ath_close),
+      })
+      : "";
+    cardsHtml.push(
+      '<div class="pd-position-card">'
+      + '<div class="pd-position-card-top">'
+      + '<div class="pd-analysis-label">' + escapeHtml(__("detail.positionAthLabel")) + "</div>"
+      + '<span class="pd-position-card-tag">' + escapeHtml(athTag) + "</span>"
+      + "</div>"
+      + '<div class="pd-analysis-value' + (dd < 0 ? " is-negative" : "") + '">'
+      + escapeHtml(formatPct(dd)) + "</div>"
+      + '<div class="pd-position-track" aria-hidden="true">'
+      + '<div class="pd-position-fill' + (dd <= -20 ? " is-negative" : "") + '" style="width:'
+      + ddPosPct.toFixed(1) + '%"></div>'
+      + '<div class="pd-position-dot' + (dd <= -20 ? " is-negative" : "") + '" style="left:'
+      + ddPosPct.toFixed(1) + '%"></div>'
+      + "</div>"
+      + '<div class="pd-position-scale"><span>-50%+</span><span>ATH (0%)</span></div>'
+      + '<div class="pd-analysis-meta">' + escapeHtml(athMeta) + "</div>"
+      + "</div>"
+    );
+
+    // 2. 52-week range card
+    if (pos.range_52w_pct != null) {
+      var rangePct = clampNumber(Number(pos.range_52w_pct), 0, 100);
+      var rangeMeta = __("detail.position52wMeta", {
+        fromLow: formatPct(pos.from_low_52w_pct),
+        fromHigh: formatPct(pos.from_high_52w_pct),
+      });
+      cardsHtml.push(
+        '<div class="pd-position-card">'
+        + '<div class="pd-position-card-top">'
+        + '<div class="pd-analysis-label">' + escapeHtml(__("detail.position52wLabel")) + "</div>"
+        + '<span class="pd-position-card-tag">' + escapeHtml(__("detail.position52wTag")) + "</span>"
+        + "</div>"
+        + '<div class="pd-analysis-value">' + escapeHtml(formatUnsignedPct(rangePct, 1)) + "</div>"
+        + '<div class="pd-position-track" aria-hidden="true">'
+        + '<div class="pd-position-fill" style="width:' + rangePct.toFixed(1) + '%"></div>'
+        + '<div class="pd-position-dot" style="left:' + rangePct.toFixed(1) + '%"></div>'
+        + "</div>"
+        + '<div class="pd-position-scale"><span>'
+        + escapeHtml(__("detail.positionLowPrefix") + " " + formatPrice(pos.low_52w))
+        + "</span><span>"
+        + escapeHtml(__("detail.positionHighPrefix") + " " + formatPrice(pos.high_52w))
+        + "</span></div>"
+        + '<div class="pd-analysis-meta">' + escapeHtml(rangeMeta) + "</div>"
+        + "</div>"
+      );
+    }
+
+    // 3. MA200 deviation card
+    if (pos.ma200_deviation_pct != null && pos.ma200 != null) {
+      var dev = Number(pos.ma200_deviation_pct);
+      var devTone = valueTone(dev);
+      var devClamped = clampNumber(dev, -35, 35);
+      var devDotLeft = 50 + (devClamped / 35) * 50;
+      var fillLeft = devClamped >= 0 ? 50 : devDotLeft;
+      var fillWidth = Math.abs(devDotLeft - 50);
+      var maTag = pos.above_ma200
+        ? __("detail.positionAboveMa200")
+        : __("detail.positionBelowMa200");
+      var maMeta = __("detail.positionMa200Meta", {
+        ma200: formatPrice(pos.ma200),
+      });
+      cardsHtml.push(
+        '<div class="pd-position-card">'
+        + '<div class="pd-position-card-top">'
+        + '<div class="pd-analysis-label">' + escapeHtml(__("detail.positionMa200Label")) + "</div>"
+        + '<span class="pd-position-card-tag">' + escapeHtml(maTag) + "</span>"
+        + "</div>"
+        + '<div class="pd-analysis-value' + devTone + '">' + escapeHtml(formatPct(dev)) + "</div>"
+        + '<div class="pd-position-track" aria-hidden="true">'
+        + '<div class="pd-position-midline"></div>'
+        + '<div class="pd-position-fill' + devTone + '" style="left:'
+        + fillLeft.toFixed(1) + "%;width:" + fillWidth.toFixed(1) + '%"></div>'
+        + '<div class="pd-position-dot' + devTone + '" style="left:'
+        + devDotLeft.toFixed(1) + '%"></div>'
+        + "</div>"
+        + '<div class="pd-position-scale"><span>-35%</span><span>MA200</span><span>+35%</span></div>'
+        + '<div class="pd-analysis-meta">' + escapeHtml(maMeta) + "</div>"
+        + "</div>"
+      );
+    }
+
+    // 4. Optional Valuation 5Y percentile card (populated when fundamentals-history returns)
+    function resolveValuationPercentile(metric) {
+      if (!fundamentalsHistory) return null;
+      var stat = fundamentalsHistory.stats && fundamentalsHistory.stats[metric]
+        ? fundamentalsHistory.stats[metric]
+        : null;
+      var fhLatest = fundamentalsHistory.latest || {};
+      var detailFund = result && result.fundamentals ? result.fundamentals : {};
+      var latestVal = fhLatest[metric] != null
+        ? Number(fhLatest[metric])
+        : (metric === "pe" && detailFund.trailing_pe != null
+          ? Number(detailFund.trailing_pe)
+          : (metric === "pb" && detailFund.price_to_book != null
+            ? Number(detailFund.price_to_book)
+            : null));
+      var pts = fundamentalsPointsForRange(fundamentalsHistory, metric, 5);
+      if (latestVal == null && pts.length) {
+        latestVal = Number(pts[pts.length - 1].value);
+      }
+      var pct5y = stat && stat.percentile_5y != null ? Number(stat.percentile_5y) : null;
+      if (pct5y == null && latestVal != null && Number.isFinite(latestVal) && pts.length >= 4) {
+        var leCount = pts.filter(function (pt) {
+          return Number(pt.value) <= latestVal;
+        }).length;
+        pct5y = Math.round((leCount * 100 / pts.length) * 100) / 100;
+      }
+      if (pct5y == null || !Number.isFinite(pct5y)) return null;
+      return {
+        metric: metric,
+        percentile: clampNumber(pct5y, 0, 100),
+        latest: Number.isFinite(latestVal) ? latestVal : null,
+        median: stat && stat.median_5y != null ? Number(stat.median_5y) : null,
+      };
+    }
+
+    var peInfo = resolveValuationPercentile("pe");
+    var pbInfo = resolveValuationPercentile("pb");
+    var valInfo = peInfo || pbInfo;
+    if (valInfo) {
+      var valMetaParts = [];
+      if (valInfo.latest != null) {
+        valMetaParts.push(__("detail.currentValue") + " " + formatRatio(valInfo.latest));
+      }
+      if (valInfo.median != null) {
+        valMetaParts.push(__("detail.historicalMedian") + " " + formatRatio(valInfo.median));
+      }
+      if (valInfo.metric === "pe" && pbInfo) {
+        valMetaParts.push("PB " + formatUnsignedPct(pbInfo.percentile, 0));
+      }
+      cardsHtml.push(
+        '<div class="pd-position-card">'
+        + '<div class="pd-position-card-top">'
+        + '<div class="pd-analysis-label">'
+        + escapeHtml(__("detail.positionValuationLabel", { metric: valInfo.metric.toUpperCase() }))
+        + "</div>"
+        + '<span class="pd-position-card-tag">' + escapeHtml(__("detail.positionValuationTag")) + "</span>"
+        + "</div>"
+        + '<div class="pd-analysis-value">' + escapeHtml(formatUnsignedPct(valInfo.percentile, 0)) + "</div>"
+        + '<div class="pd-position-track" aria-hidden="true">'
+        + '<div class="pd-position-fill" style="width:' + valInfo.percentile.toFixed(1) + '%"></div>'
+        + '<div class="pd-position-dot" style="left:' + valInfo.percentile.toFixed(1) + '%"></div>'
+        + "</div>"
+        + '<div class="pd-position-scale"><span>0%</span><span>50%</span><span>100%</span></div>'
+        + '<div class="pd-analysis-meta">' + escapeHtml(valMetaParts.join(" · ")) + "</div>"
+        + "</div>"
+      );
+    }
+
+    grid.innerHTML = cardsHtml.join("");
+
+    // Similar waterline historical forward returns strip
+    var sim = pos.similar_history || null;
+    var horizons = sim && sim.horizons ? sim.horizons : {};
+    var horizonDefs = [
+      { key: "3m", labelKey: "detail.positionHorizon3m" },
+      { key: "6m", labelKey: "detail.positionHorizon6m" },
+      { key: "12m", labelKey: "detail.positionHorizon12m" },
+    ];
+    var hasHistorySamples = horizonDefs.some(function (item) {
+      return horizons[item.key] && horizons[item.key].count > 0;
+    });
+    if (sim && hasHistorySamples) {
+      var histTitle = sim.mode === "drawdown"
+        ? __("detail.positionHistoryDrawdownTitle", {
+          threshold: Math.abs(Number(sim.threshold_pct || 5)).toFixed(0),
+        })
+        : __("detail.positionHistoryNearAthTitle");
+      var cellsHtml = horizonDefs.map(function (item) {
+        var h = horizons[item.key] || {};
+        var hasCount = h.count > 0;
+        var medTone = hasCount ? valueTone(h.median_return) : "";
+        var metaText = hasCount
+          ? __("detail.positionHorizonMeta", {
+            winRate: formatUnsignedPct(h.win_rate, 0),
+            count: h.count,
+          })
+          : __("detail.positionNoSamples");
+        return '<div class="pd-position-horizon">'
+          + '<div class="pd-position-horizon-label">' + escapeHtml(__(item.labelKey)) + "</div>"
+          + '<div class="pd-position-horizon-val' + medTone + '">'
+          + escapeHtml(hasCount ? formatPct(h.median_return) : "—") + "</div>"
+          + '<div class="pd-position-horizon-meta">' + escapeHtml(metaText) + "</div>"
+          + "</div>";
+      }).join("");
+      historyEl.innerHTML = '<div class="pd-position-history-head">'
+        + '<div class="pd-position-history-title">' + escapeHtml(histTitle) + "</div>"
+        + '<div class="pd-position-history-actions" id="pdPositionCrashLink"></div>'
+        + "</div>"
+        + '<div class="pd-position-history-grid">' + cellsHtml + "</div>";
+      if (typeof gahResearch !== "undefined" && typeof gahResearch.link === "function") {
+        var linkHost = $("pdPositionCrashLink");
+        if (linkHost) {
+          var crashLink = gahResearch.link("crash", {
+            symbol: result.symbol || "",
+            type: result.type || "stock",
+          });
+          if (crashLink) linkHost.appendChild(crashLink);
+        }
+      }
+      historyEl.hidden = false;
+    } else {
+      historyEl.innerHTML = "";
+      historyEl.hidden = true;
+    }
+
+    note.textContent = __("detail.positionFootnote");
+    section.style.display = "block";
   }
 
   function renderQuality(result) {
@@ -1355,6 +1622,7 @@
       mergeFundamentalsHistory(result, cached);
       renderFundamentals(result);
       renderFundamentalsHistory(cached);
+      renderPosition(result, cached);
       return;
     }
 
@@ -1387,6 +1655,7 @@
       mergeFundamentalsHistory(result, payload);
       renderFundamentals(result);
       renderFundamentalsHistory(payload);
+      renderPosition(result, payload);
     } catch (error) {
       if (generation !== _fundamentalsHistoryGeneration) return;
       if (error && error.name === "AbortError") return;
@@ -1912,6 +2181,7 @@
       }
       _pendingYear = "";
       renderSummary(result);
+      renderPosition(result, null);
       renderQuality(result);
       window.gahHolding({symbol: result.symbol || symbol, type: type, name: result.name || ""}, result.year);
       if (typeof gahShare !== "undefined" && typeof gahShare.exportCard === "function") {
@@ -2068,6 +2338,7 @@
         setResultVisible(false);
         hideStockHistory(true);
         hideFundamentalsHistory();
+        renderPosition(null, null);
       });
     }
     var fundamentalsRangeTabs = $("pdFundamentalsRangeTabs");

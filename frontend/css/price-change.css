@@ -526,6 +526,179 @@
             font-size: 10px;
             line-height: 1.5;
         }
+        .pd-position-head {
+            align-items: center;
+        }
+        .pd-position-badge {
+            flex-shrink: 0;
+            padding: 4px 10px;
+            border-radius: 999px;
+            border: 1px solid var(--apple-divider);
+            background: var(--apple-surface-2);
+            color: var(--apple-text-secondary);
+            font-size: 11px;
+            font-weight: 650;
+            white-space: nowrap;
+        }
+        .pd-position-badge.is-high {
+            border-color: color-mix(in srgb, var(--apple-blue) 35%, var(--apple-divider));
+            background: color-mix(in srgb, var(--apple-blue) 12%, var(--apple-surface-2));
+            color: var(--apple-blue);
+        }
+        .pd-position-badge.is-pullback {
+            border-color: color-mix(in srgb, var(--apple-text-secondary) 28%, var(--apple-divider));
+            color: var(--apple-text-primary);
+        }
+        .pd-position-badge.is-correction {
+            border-color: color-mix(in srgb, #f59e0b 40%, var(--apple-divider));
+            background: color-mix(in srgb, #f59e0b 12%, var(--apple-surface-2));
+            color: #d97706;
+        }
+        .pd-position-badge.is-bear {
+            border-color: color-mix(in srgb, var(--data-negative) 40%, var(--apple-divider));
+            background: color-mix(in srgb, var(--data-negative) 12%, var(--apple-surface-2));
+            color: var(--data-negative);
+        }
+        .pd-position-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+            gap: 10px;
+        }
+        .pd-position-card {
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            padding: 11px 12px;
+            border: 1px solid var(--apple-divider);
+            border-radius: var(--radius-sm);
+            background: var(--apple-surface-2);
+        }
+        .pd-position-card-top {
+            display: flex;
+            align-items: baseline;
+            justify-content: space-between;
+            gap: 8px;
+        }
+        .pd-position-card-tag {
+            color: var(--apple-text-tertiary);
+            font-size: 10px;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+        .pd-position-track {
+            position: relative;
+            height: 6px;
+            border-radius: 999px;
+            background: var(--apple-overlay);
+            overflow: visible;
+            margin: 4px 0 2px;
+        }
+        .pd-position-fill {
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            left: 0;
+            border-radius: 999px;
+            background: var(--apple-blue);
+        }
+        .pd-position-fill.is-positive {
+            background: var(--data-positive);
+        }
+        .pd-position-fill.is-negative {
+            background: var(--data-negative);
+        }
+        .pd-position-midline {
+            position: absolute;
+            top: -2px;
+            bottom: -2px;
+            left: 50%;
+            width: 1.5px;
+            transform: translateX(-50%);
+            background: var(--apple-text-tertiary);
+            opacity: 0.65;
+        }
+        .pd-position-dot {
+            position: absolute;
+            top: 50%;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            background: var(--apple-blue);
+            border: 2px solid var(--apple-surface-2);
+            box-shadow: 0 0 0 1px color-mix(in srgb, var(--apple-blue) 45%, transparent);
+        }
+        .pd-position-dot.is-positive {
+            background: var(--data-positive);
+            box-shadow: 0 0 0 1px color-mix(in srgb, var(--data-positive) 45%, transparent);
+        }
+        .pd-position-dot.is-negative {
+            background: var(--data-negative);
+            box-shadow: 0 0 0 1px color-mix(in srgb, var(--data-negative) 45%, transparent);
+        }
+        .pd-position-scale {
+            display: flex;
+            justify-content: space-between;
+            gap: 8px;
+            color: var(--apple-text-tertiary);
+            font-size: 10px;
+            font-variant-numeric: tabular-nums;
+        }
+        .pd-position-history {
+            margin-top: 10px;
+            padding: 10px 12px;
+            border: 1px solid var(--apple-divider);
+            border-radius: var(--radius-sm);
+            background: var(--apple-surface-2);
+        }
+        .pd-position-history[hidden] {
+            display: none;
+        }
+        .pd-position-history-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 8px;
+        }
+        .pd-position-history-title {
+            color: var(--apple-text-primary);
+            font-size: 12px;
+            font-weight: 650;
+        }
+        .pd-position-history-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 8px;
+        }
+        .pd-position-horizon {
+            padding: 8px 10px;
+            border: 1px solid var(--apple-divider);
+            border-radius: var(--radius-sm);
+            background: var(--apple-surface-1);
+        }
+        .pd-position-horizon-label {
+            color: var(--apple-text-tertiary);
+            font-size: 10px;
+            font-weight: 600;
+        }
+        .pd-position-horizon-val {
+            margin-top: 3px;
+            font-size: 15px;
+            font-weight: 700;
+            font-variant-numeric: tabular-nums;
+            color: var(--apple-text-primary);
+        }
+        .pd-position-horizon-val.is-positive { color: var(--data-positive); }
+        .pd-position-horizon-val.is-negative { color: var(--data-negative); }
+        .pd-position-horizon-meta {
+            margin-top: 2px;
+            color: var(--apple-text-tertiary);
+            font-size: 10px;
+            font-variant-numeric: tabular-nums;
+        }
         .pd-fund-history {
             margin-top: 12px;
             padding: 12px;
@@ -1447,6 +1620,12 @@
             }
             .pd-analysis-grid {
                 grid-template-columns: 1fr 1fr;
+            }
+            .pd-position-grid {
+                grid-template-columns: 1fr;
+            }
+            .pd-position-history-grid {
+                grid-template-columns: 1fr;
             }
             .pd-analysis-value {
                 font-size: 15px;

@@ -1072,6 +1072,164 @@ def _build_detail_overview(
     }
 
 
+def _detail_similar_position_history(
+    points: List[Tuple[date, float]],
+    current_drawdown_pct: float,
+) -> Dict:
+    """Compute forward 3M/6M/12M returns after historical episodes at a similar waterline."""
+    if len(points) < 2:
+        return {
+            "mode": "near_ath" if current_drawdown_pct > -5.0 else "drawdown",
+            "threshold_pct": -5.0,
+            "episode_count": 0,
+            "horizons": {},
+        }
+
+    dates = [point[0] for point in points]
+    closes = [point[1] for point in points]
+    trigger_indices: List[int] = []
+
+    if current_drawdown_pct <= -5.0:
+        mode = "drawdown"
+        threshold_pct = -5.0
+        for bucket in (-50.0, -40.0, -30.0, -20.0, -10.0, -5.0):
+            if current_drawdown_pct <= bucket:
+                threshold_pct = bucket
+                break
+        running_peak = closes[0]
+        in_episode = False
+        episode_date: Optional[date] = None
+        for idx in range(1, len(points)):
+            close = closes[idx]
+            day = dates[idx]
+            if close >= running_peak:
+                running_peak = close
+                in_episode = False
+                episode_date = None
+                continue
+            dd_pct = (close / running_peak - 1) * 100
+            if (
+                in_episode
+                and dd_pct > threshold_pct * 0.5
+                and episode_date is not None
+                and (day - episode_date).days >= 60
+            ):
+                in_episode = False
+                episode_date = None
+            if not in_episode and dd_pct <= threshold_pct:
+                trigger_indices.append(idx)
+                in_episode = True
+                episode_date = day
+    else:
+        mode = "near_ath"
+        threshold_pct = -5.0
+        running_peak = closes[0]
+        last_sample_date: Optional[date] = None
+        for idx in range(1, len(points)):
+            close = closes[idx]
+            day = dates[idx]
+            if close >= running_peak:
+                running_peak = close
+                if last_sample_date is None or (day - last_sample_date).days >= 60:
+                    trigger_indices.append(idx)
+                    last_sample_date = day
+
+    horizons: Dict[str, Dict] = {}
+    for label, horizon_days in (("3m", 90), ("6m", 180), ("12m", 365)):
+        forward_returns: List[float] = []
+        for idx in trigger_indices:
+            target_date = dates[idx] + timedelta(days=horizon_days)
+            fwd_idx = bisect_left(dates, target_date)
+            if fwd_idx < len(dates) and (dates[fwd_idx] - target_date).days <= 15:
+                forward_returns.append((closes[fwd_idx] / closes[idx] - 1) * 100)
+        horizons[label] = {
+            "count": len(forward_returns),
+            "win_rate": _win_rate(forward_returns),
+            "median_return": _median(forward_returns),
+            "avg_return": _avg(forward_returns),
+        }
+
+    return {
+        "mode": mode,
+        "threshold_pct": threshold_pct,
+        "episode_count": len(trigger_indices),
+        "horizons": horizons,
+    }
+
+
+def _build_detail_position(series: PriceSeries) -> Dict:
+    """Build current waterline metrics: ATH drawdown, 52W range, MA200, and forward history."""
+    points = _detail_price_points(series)
+    if not points:
+        return {}
+
+    latest_date, current_close = points[-1]
+    ath_index = max(range(len(points)), key=lambda idx: (points[idx][1], idx))
+    ath_date, ath_close = points[ath_index]
+    current_drawdown_pct = round((current_close / ath_close - 1) * 100, 2)
+    days_since_ath = max(0, (latest_date - ath_date).days)
+
+    cutoff_52w = _date_years_before(latest_date, 1)
+    window_52w = [point for point in points if point[0] >= cutoff_52w]
+    if len(window_52w) >= 2:
+        high_52w_pt = max(window_52w, key=lambda point: (point[1], point[0]))
+        low_52w_pt = min(window_52w, key=lambda point: (point[1], point[0]))
+        span = high_52w_pt[1] - low_52w_pt[1]
+        range_52w_pct = (
+            round(max(0.0, min(100.0, (current_close - low_52w_pt[1]) / span * 100)), 1)
+            if span > 0
+            else 100.0
+        )
+        high_52w = round(high_52w_pt[1], 6)
+        low_52w = round(low_52w_pt[1], 6)
+        high_52w_date = high_52w_pt[0].isoformat()
+        low_52w_date = low_52w_pt[0].isoformat()
+        from_high_52w_pct = round((current_close / high_52w_pt[1] - 1) * 100, 2)
+        from_low_52w_pct = round((current_close / low_52w_pt[1] - 1) * 100, 2)
+    else:
+        high_52w = None
+        low_52w = None
+        high_52w_date = None
+        low_52w_date = None
+        range_52w_pct = None
+        from_high_52w_pct = None
+        from_low_52w_pct = None
+
+    if len(points) >= 200:
+        ma200_val = sum(close for _, close in points[-200:]) / 200
+        ma200 = round(ma200_val, 6)
+        ma200_deviation_pct = round((current_close / ma200_val - 1) * 100, 2)
+        above_ma200 = current_close >= ma200_val
+    else:
+        ma200 = None
+        ma200_deviation_pct = None
+        above_ma200 = None
+
+    return {
+        "latest_date": latest_date.isoformat(),
+        "current_close": round(current_close, 6),
+        "ath_close": round(ath_close, 6),
+        "ath_date": ath_date.isoformat(),
+        "current_drawdown_pct": current_drawdown_pct,
+        "days_since_ath": days_since_ath,
+        "high_52w": high_52w,
+        "low_52w": low_52w,
+        "high_52w_date": high_52w_date,
+        "low_52w_date": low_52w_date,
+        "range_52w_pct": range_52w_pct,
+        "from_high_52w_pct": from_high_52w_pct,
+        "from_low_52w_pct": from_low_52w_pct,
+        "ma200": ma200,
+        "ma200_deviation_pct": ma200_deviation_pct,
+        "above_ma200": above_ma200,
+        "ma200_window_days": 200,
+        "similar_history": _detail_similar_position_history(
+            points,
+            current_drawdown_pct,
+        ),
+    }
+
+
 def _enrich_detail_fundamentals_from_series(
     series: PriceSeries,
     snapshot: Optional[Dict],
@@ -2128,6 +2286,7 @@ def fetch_return_detail(
         raise ValueError("insufficient data")
 
     overview = _build_detail_overview(clean_sym, clean_type, series, yearly)
+    position = _build_detail_position(series)
     quality = _build_detail_quality(series, clean_type)
     external_fundamentals = (
         _fetch_detail_fundamentals(clean_sym)
@@ -2224,6 +2383,7 @@ def fetch_return_detail(
             "source": series.source,
             "meta": _series_meta(clean_sym, clean_type, series),
             "overview": overview,
+            "position": position,
             "quality": quality,
             "fundamentals": fundamentals,
             "name": detail_name,
@@ -2262,6 +2422,7 @@ def fetch_return_detail(
         "source": series.source,
         "meta": _series_meta(clean_sym, clean_type, series),
         "overview": overview,
+        "position": position,
         "quality": quality,
         "fundamentals": fundamentals,
         "name": detail_name,
