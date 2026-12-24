@@ -1521,6 +1521,16 @@ function initComparePanel() {
 
   ["QQQ", "SMH", "GOOGL"].forEach(function (s) { addRow(s); });
 
+  window._btSetCompareRows = function (items) {
+    if (!Array.isArray(items) || !items.length) return;
+    container.innerHTML = "";
+    items.slice(0, 8).forEach(function (item) {
+      var row = addRow(item.symbol || "");
+      var typeSel = row.querySelector(".cmp-type");
+      if (typeSel && item.type) typeSel.value = item.type;
+    });
+  };
+
   if (addBtn) addBtn.addEventListener("click", function () { addRow(); });
   if (runBtn) runBtn.addEventListener("click", runBacktestCompare);
 
@@ -1645,7 +1655,118 @@ function initBacktestParameterPersistence() {
   if (gahResearch.apply(btSymbolInput, btTypeSelect, btStartDate, btEndDate)) {
     $("pcBtTargetMode").value = "single";
   }
+  var autoRunMode = null;
+  if (typeof gahShare !== "undefined") {
+    var sp = gahShare.params();
+    var setSelect = function (id, val) {
+      var el = document.getElementById(id);
+      if (!el || !val) return false;
+      if (Array.from(el.options).some(function (o) { return o.value === val; })) {
+        el.value = val;
+        return true;
+      }
+      return false;
+    };
+    var setNum = function (id, raw, allowZero) {
+      var el = document.getElementById(id);
+      if (!el || raw === null || raw === "") return false;
+      var num = Number(raw);
+      if (!Number.isFinite(num) || (allowZero ? num < 0 : num <= 0)) return false;
+      el.value = String(num);
+      return true;
+    };
+    if (sp.get("tab") === "compare") {
+      var cmpBtn = document.querySelector('#btSubTabs .transfer-tab[data-bt-tab="compare"]');
+      if (cmpBtn) cmpBtn.click();
+      var cmpRows = gahShare.parseTypedSymbols(sp.get("symbols") || "", "stock", 8);
+      if (cmpRows.length && typeof window._btSetCompareRows === "function") {
+        window._btSetCompareRows(cmpRows);
+      }
+      setNum("pcBtCompareAmount", sp.get("amount"), false);
+      if (gahShare.isIsoDate(sp.get("start")) && $("pcBtCompareStart")) {
+        $("pcBtCompareStart").value = sp.get("start");
+      }
+      setSelect("pcBtCompareMetric", sp.get("metric"));
+      setNum("pcBtCompareAnim", sp.get("anim"), false);
+      setSelect("pcBtCompareOrientation", sp.get("orient"));
+      autoRunMode = "compare";
+    } else if (gahShare.hasParams(["mode", "portfolio", "strategy", "amount", "initial", "freq", "share"])) {
+      var mode = sp.get("mode");
+      if (mode === "portfolio" || sp.has("portfolio")) {
+        setSelect("pcBtTargetMode", "portfolio");
+        var pRows = gahShare.parsePortfolio(sp.get("portfolio") || "", 15);
+        if (pRows.length >= 2) setPortfolioRows(pRows);
+        setSelect("pcBtBaseCurrency", sp.get("base"));
+        setSelect("pcBtRebalance", sp.get("rebalance"));
+      } else if (mode === "single") {
+        setSelect("pcBtTargetMode", "single");
+      }
+      setSelect("pcBtStrategy", sp.get("strategy"));
+      setSelect("pcBtVcaSellMode", sp.get("vca_sell"));
+      setNum("pcBtVcaGrowthRate", sp.get("vca_growth"), false);
+      setNum("pcBtVcaMaxContrib", sp.get("vca_max"), true);
+      setNum("pcBtInitialAmount", sp.get("initial"), true);
+      setNum("pcBtAmount", sp.get("amount"), true);
+      setSelect("pcBtFrequency", sp.get("freq"));
+      setNum("pcBtInterval", sp.get("interval"), false);
+      setNum("pcBtDayOfMonth", sp.get("dom"), false);
+      setSelect("pcBtWeekday", sp.get("dow"));
+      if (gahShare.isIsoDate(sp.get("start")) && btStartDate) btStartDate.value = sp.get("start");
+      if (gahShare.isIsoDate(sp.get("end")) && btEndDate) btEndDate.value = sp.get("end");
+      autoRunMode = "detail";
+    }
+
+    gahShare.register("backtest", function () {
+      var activeSub = document.querySelector("#btSubTabs .transfer-tab.active");
+      if (activeSub && activeSub.dataset.btTab === "compare") {
+        return {
+          tab: "compare",
+          symbols: gahShare.formatTypedSymbols(readCompareRows()),
+          amount: $("pcBtCompareAmount") ? $("pcBtCompareAmount").value : "",
+          start: $("pcBtCompareStart") ? $("pcBtCompareStart").value : "",
+          metric: $("pcBtCompareMetric") ? $("pcBtCompareMetric").value : "",
+          anim: $("pcBtCompareAnim") ? $("pcBtCompareAnim").value : "",
+          orient: $("pcBtCompareOrientation") ? $("pcBtCompareOrientation").value : "",
+        };
+      }
+      var targetMode = $("pcBtTargetMode") ? $("pcBtTargetMode").value : "single";
+      var strategy = $("pcBtStrategy") ? $("pcBtStrategy").value : "dca";
+      var freq = btFrequency ? btFrequency.value : "monthly";
+      var out = {
+        mode: targetMode,
+        strategy: strategy,
+        initial: $("pcBtInitialAmount") ? $("pcBtInitialAmount").value : "",
+        amount: $("pcBtAmount") ? $("pcBtAmount").value : "",
+        freq: freq,
+        start: btStartDate ? btStartDate.value : "",
+        end: btEndDate ? btEndDate.value : "",
+      };
+      if (targetMode === "portfolio") {
+        out.portfolio = gahShare.formatPortfolio(readPortfolioRows());
+        out.base = $("pcBtBaseCurrency") ? $("pcBtBaseCurrency").value : "";
+        out.rebalance = $("pcBtRebalance") ? $("pcBtRebalance").value : "";
+      } else {
+        var assetType = btTypeSelect ? btTypeSelect.value : "stock";
+        out.symbol = normalizeAssetSymbol(btSymbolInput ? btSymbolInput.value : "", assetType);
+        out.type = assetType;
+      }
+      if (strategy === "vca") {
+        out.vca_sell = $("pcBtVcaSellMode") ? $("pcBtVcaSellMode").value : "";
+        out.vca_growth = $("pcBtVcaGrowthRate") ? $("pcBtVcaGrowthRate").value : "";
+        out.vca_max = $("pcBtVcaMaxContrib") ? $("pcBtVcaMaxContrib").value : "";
+      }
+      if (freq === "custom" && $("pcBtInterval")) out.interval = $("pcBtInterval").value;
+      if (freq === "monthly" && $("pcBtDayOfMonth")) out.dom = $("pcBtDayOfMonth").value;
+      if (freq === "weekly" && $("pcBtWeekday")) out.dow = $("pcBtWeekday").value;
+      return out;
+    });
+  }
   syncRestoredBacktestParameters();
+  if (autoRunMode === "compare") {
+    setTimeout(runBacktestCompare, 0);
+  } else if (autoRunMode === "detail") {
+    setTimeout(runBacktest, 0);
+  }
   var panel = document.getElementById("pcBacktest");
   if (!panel) return;
   panel.addEventListener("input", function (event) {

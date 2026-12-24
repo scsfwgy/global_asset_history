@@ -106,7 +106,46 @@
         if (endInput) endInput.value = now.toISOString().slice(0, 10);
         if (startInput) startInput.value = defaultStart.toISOString().slice(0, 10);
         gahResearch.apply(symbolInput, typeSelect, startInput, endInput);
+        var hasSharedCrash = false;
+        if (typeof gahShare !== "undefined") {
+            var sp = gahShare.params();
+            if (sp.has("threshold") && thresholdInput) {
+                var th = parseFloat(sp.get("threshold"));
+                if (Number.isFinite(th) && th > 0) thresholdInput.value = String(th);
+                hasSharedCrash = true;
+            }
+            if (sp.has("period") && periodTypeSelect) {
+                var pv = sp.get("period");
+                if (Array.from(periodTypeSelect.options).some(function (o) { return o.value === pv; })) {
+                    periodTypeSelect.value = pv;
+                    hasSharedCrash = true;
+                }
+            }
+            if (sp.has("days") && periodDaysInput) {
+                var dv = parseInt(sp.get("days"), 10);
+                if (Number.isFinite(dv) && dv >= 2 && dv <= 250) {
+                    periodDaysInput.value = String(dv);
+                    hasSharedCrash = true;
+                }
+            }
+            if (sp.get("share") === "1") hasSharedCrash = true;
+            gahShare.register("crash", function () {
+                var pt = periodTypeSelect ? periodTypeSelect.value : "day";
+                return {
+                    symbol: normalizeAssetSymbol(symbolInput ? symbolInput.value : "", typeSelect ? typeSelect.value : "stock"),
+                    type: typeSelect ? typeSelect.value : "stock",
+                    start: startInput ? startInput.value : "",
+                    end: endInput ? endInput.value : "",
+                    threshold: thresholdInput ? thresholdInput.value : "",
+                    period: pt,
+                    days: pt === "n_days" && periodDaysInput ? periodDaysInput.value : "",
+                };
+            });
+        }
         syncPeriodControls();
+        if (hasSharedCrash && symbolInput && symbolInput.value.trim()) {
+            setTimeout(run, 0);
+        }
         var paramsToggle = document.getElementById("crashParamsToggle");
         if (paramsToggle) {
             paramsToggle.addEventListener("click", function () {

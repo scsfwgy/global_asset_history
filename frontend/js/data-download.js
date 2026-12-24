@@ -228,6 +228,39 @@
       $("downloadGlobalSymbolSelect").value = linked.symbol;
       syncAssetTypeControls();
     }
+    var hasSharedDownload = false;
+    if (typeof gahShare !== "undefined") {
+      var sp = gahShare.params();
+      var periodSel = $("downloadPeriodSelect");
+      var basisSel = $("downloadBasis");
+      if (sp.get("period") && periodSel && Array.from(periodSel.options).some(function (o) { return o.value === sp.get("period"); })) {
+        periodSel.value = sp.get("period");
+        hasSharedDownload = true;
+      }
+      if (sp.get("basis") && basisSel && Array.from(basisSel.options).some(function (o) { return o.value === sp.get("basis"); })) {
+        basisSel.value = sp.get("basis");
+        hasSharedDownload = true;
+      }
+      if (sp.get("share") === "1") hasSharedDownload = true;
+      if (hasSharedDownload) {
+        enforceIntradayRange();
+        syncAssetTypeControls();
+      }
+      gahShare.register("download", function () {
+        var typeVal = $("downloadTypeSelect") ? $("downloadTypeSelect").value : "stock";
+        return {
+          symbol: normalizeAssetSymbol($("downloadSymbolInput") ? $("downloadSymbolInput").value : "", typeVal),
+          type: typeVal,
+          period: periodSel ? periodSel.value : "",
+          basis: basisSel ? basisSel.value : "",
+          start: $("downloadStartDate") ? $("downloadStartDate").value : "",
+          end: $("downloadEndDate") ? $("downloadEndDate").value : "",
+        };
+      });
+    }
+    if (hasSharedDownload && $("downloadSymbolInput") && $("downloadSymbolInput").value.trim()) {
+      setTimeout(preview, 0);
+    }
     $("downloadBasis").addEventListener("change", saveState);
     $("downloadPreviewBtn").addEventListener("click", preview);
     $("downloadJsonBtn").addEventListener("click", downloadJson);

@@ -171,6 +171,13 @@
     "wishes": "心愿墙",
     "heatmap": "热力图"
   },
+  "share": {
+    "button": "分享",
+    "tooltip": "一键复制当前分析参数链接",
+    "copiedShort": "已复制",
+    "copiedToast": "已复制分享链接，对方打开即可看到当前分析参数",
+    "copyFailed": "复制失败，请手动复制浏览器地址栏链接"
+  },
   "settings": {
     "theme": "深色模式",
     "themeLight": "浅色模式",

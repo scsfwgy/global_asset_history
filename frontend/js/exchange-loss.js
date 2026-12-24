@@ -854,7 +854,77 @@
         initPeriodTabs();
         initChartControls();
         initCalculator();
+        var hasSharedFx = false;
+        if (typeof gahShare !== "undefined") {
+            var sp = gahShare.params();
+            var heldVal = (sp.get("held") || "").trim().toUpperCase();
+            var targetVal = (sp.get("target") || "").trim().toUpperCase();
+            if (heldVal && FX_CURRENCIES.indexOf(heldVal) !== -1 && $("fxHeldCurrency")) {
+                $("fxHeldCurrency").value = heldVal;
+                hasSharedFx = true;
+            }
+            if (targetVal && FX_CURRENCIES.indexOf(targetVal) !== -1 && $("fxTargetCurrency")) {
+                $("fxTargetCurrency").value = targetVal;
+                hasSharedFx = true;
+            }
+            if (sp.has("amount") && $("fxAmount")) {
+                var amt = Number(sp.get("amount"));
+                if (Number.isFinite(amt) && amt > 0) {
+                    $("fxAmount").value = String(amt);
+                    hasSharedFx = true;
+                }
+            }
+            if (gahShare.isIsoDate(sp.get("start")) && $("fxStartDate")) {
+                $("fxStartDate").value = sp.get("start");
+                hasSharedFx = true;
+            }
+            if (gahShare.isIsoDate(sp.get("end")) && $("fxEndDate")) {
+                $("fxEndDate").value = sp.get("end");
+                hasSharedFx = true;
+            }
+            if (sp.has("agg") && $("fxAggCount")) {
+                var agg = parseInt(sp.get("agg"), 10);
+                if (Number.isFinite(agg) && agg >= 1) {
+                    $("fxAggCount").value = String(agg);
+                    hasSharedFx = true;
+                }
+            }
+            var fxPeriod = sp.get("period");
+            if (fxPeriod && Object.prototype.hasOwnProperty.call(PERIOD_COUNTS, fxPeriod)) {
+                _fxPeriod = fxPeriod;
+                var pTabs = document.querySelectorAll("#fxPeriodTabs .transfer-tab");
+                pTabs.forEach(function (b) { b.classList.toggle("active", b.dataset.fxPeriod === fxPeriod); });
+                ariaSyncTabs(pTabs);
+                if ($("fxCountInput")) $("fxCountInput").value = String(PERIOD_COUNTS[fxPeriod]);
+                hasSharedFx = true;
+            }
+            var fxMode = sp.get("mode");
+            if (fxMode === "line" || fxMode === "candle") {
+                _fxMode = fxMode;
+                var mTabs = document.querySelectorAll("#fxChartModeTabs .transfer-tab");
+                mTabs.forEach(function (b) { b.classList.toggle("active", b.dataset.fxMode === fxMode); });
+                ariaSyncTabs(mTabs);
+                hasSharedFx = true;
+            }
+            gahShare.register("exchange-loss", function () {
+                return {
+                    held: $("fxHeldCurrency") ? $("fxHeldCurrency").value : "USD",
+                    target: $("fxTargetCurrency") ? $("fxTargetCurrency").value : "CNY",
+                    amount: $("fxAmount") ? $("fxAmount").value : "",
+                    start: $("fxStartDate") ? $("fxStartDate").value : "",
+                    end: $("fxEndDate") ? $("fxEndDate").value : "",
+                    period: _fxPeriod,
+                    mode: _fxMode,
+                    agg: $("fxAggCount") ? $("fxAggCount").value : "",
+                };
+            });
+        }
         syncRangeMode();
+        if (hasSharedFx && $("fxHeldCurrency") && $("fxTargetCurrency")) {
+            setTimeout(function () {
+                fetchFxData($("fxHeldCurrency").value, $("fxTargetCurrency").value);
+            }, 0);
+        }
         window.addEventListener("pointermove", onPanMove);
         window.addEventListener("pointerup", onPanUp);
         var fxTab = document.querySelector('.tab-btn[data-tab="exchange-loss"]');

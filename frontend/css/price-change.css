@@ -3978,6 +3978,92 @@ body:has(#hmPreview:modal) { overflow:hidden; }
 }
 .hm-extremes button { color:var(--tool-accent); padding:6px 0; }
 .hm-extremes { color:var(--apple-text-primary); }
+
+/* ── Header One-Click Share Button & Toast ── */
+.header-settings-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+.header-share-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    height: 34px;
+    padding: 0 11px;
+    border-radius: 999px;
+    border: 1px solid var(--apple-border, rgba(255,255,255,0.14));
+    background: var(--apple-surface-2, rgba(255,255,255,0.06));
+    color: var(--apple-text-secondary, rgba(255,255,255,0.78));
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: color 0.16s ease, background 0.16s ease, border-color 0.16s ease, transform 0.12s ease;
+}
+.header-share-btn:hover {
+    color: var(--apple-text-primary, #fff);
+    border-color: var(--tool-accent, #2997ff);
+    background: var(--apple-surface-3, rgba(255,255,255,0.12));
+}
+.header-share-btn:active {
+    transform: scale(0.97);
+}
+.header-share-btn svg {
+    width: 15px;
+    height: 15px;
+    flex-shrink: 0;
+}
+.header-share-btn .icon-check {
+    display: none;
+}
+.header-share-btn.copied {
+    color: var(--data-positive, #30d158);
+    border-color: var(--data-positive, #30d158);
+}
+.header-share-btn.copied .icon-share {
+    display: none;
+}
+.header-share-btn.copied .icon-check {
+    display: block;
+}
+.gah-share-toast {
+    position: fixed;
+    left: 50%;
+    bottom: 28px;
+    transform: translate(-50%, 14px);
+    z-index: 9999;
+    max-width: min(92vw, 440px);
+    padding: 10px 16px;
+    border-radius: 12px;
+    background: var(--apple-tooltip-bg, rgba(28, 28, 30, 0.94));
+    color: var(--apple-tooltip-text, #fff);
+    border: 1px solid var(--apple-border, rgba(255,255,255,0.14));
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
+    font-size: 13px;
+    line-height: 1.45;
+    text-align: center;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease, transform 0.2s ease;
+}
+.gah-share-toast.show {
+    opacity: 1;
+    transform: translate(-50%, 0);
+}
+@media(max-width:768px) {
+    .header-share-btn {
+        width: 34px;
+        padding: 0;
+    }
+    .header-share-btn .header-share-label {
+        display: none;
+    }
+    .gah-share-toast {
+        bottom: 76px;
+    }
+}
 .tool-heading.nested-tool { display:block; margin-bottom:14px; font-size:19px; font-weight:650; }
 @media(max-width:768px) {
     .header .vix-header-badge { max-width:100%; display:block; overflow:hidden; text-overflow:ellipsis; font-size:11px; }

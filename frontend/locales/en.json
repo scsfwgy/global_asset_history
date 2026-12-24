@@ -171,6 +171,13 @@
     "wishes": "Wishes",
     "heatmap": "Heatmap"
   },
+  "share": {
+    "button": "Share",
+    "tooltip": "Copy shareable link with current analysis parameters",
+    "copiedShort": "Copied",
+    "copiedToast": "Share link copied — opening it restores your current analysis parameters",
+    "copyFailed": "Copy failed. Please copy the URL from your browser address bar"
+  },
   "settings": {
     "theme": "Dark Mode",
     "themeLight": "Light Mode",

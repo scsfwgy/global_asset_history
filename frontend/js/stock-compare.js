@@ -666,13 +666,55 @@
     } catch (_) {}
     gahResearch.bindPicker(item => addSymbol(item.symbol));
     const linked = gahResearch.incoming();
-    if (linked && linked.type === "stock") {
+    var hasSharedCompare = false;
+    if (typeof gahShare !== "undefined") {
+      var sp = gahShare.params();
+      var rawSyms = sp.get("symbols");
+      if (rawSyms) {
+        var parsedSyms = rawSyms.split(",").map(function (s) {
+          return s.trim().toUpperCase();
+        }).filter(function (s) { return /^[A-Z0-9.^=_&-]{1,20}$/.test(s); });
+        var dedup = [];
+        parsedSyms.forEach(function (s) {
+          if (dedup.indexOf(s) === -1 && dedup.length < 8) dedup.push(s);
+        });
+        if (dedup.length >= 2) {
+          _symbols = dedup;
+          hasSharedCompare = true;
+        }
+      }
+      if (sp.has("tax") && taxInput && Number.isFinite(Number(sp.get("tax")))) {
+        taxInput.value = String(Math.min(100, Math.max(0, Number(sp.get("tax")))));
+      }
+      if (sp.has("reinvest") && reinvestmentInput) {
+        reinvestmentInput.checked = sp.get("reinvest") !== "0";
+      }
+      if (sp.has("backtest") && backtestInput) {
+        backtestInput.checked = sp.get("backtest") === "1";
+      }
+      if (sp.has("start") && startDateInput && gahShare.isIsoDate(sp.get("start"))) {
+        startDateInput.value = sp.get("start");
+      }
+      gahShare.register("stock-compare", function () {
+        return {
+          symbols: _symbols.join(","),
+          tax: taxInput ? taxInput.value : "",
+          reinvest: reinvestmentInput && !reinvestmentInput.checked ? "0" : "1",
+          backtest: backtestInput && backtestInput.checked ? "1" : "0",
+          start: startDateInput && startDateInput.value ? startDateInput.value : "",
+        };
+      });
+    }
+    if (!hasSharedCompare && linked && linked.type === "stock") {
       _symbols = [linked.symbol, ..._symbols.filter(s => s !== linked.symbol)].slice(0, 8);
     }
     updateOptionState();
     renderTags();
     renderQuickPicks();
     loadSearchIndex();
+    if (hasSharedCompare) {
+      setTimeout(queryComparison, 0);
+    }
 
     $("scAddBtn").addEventListener("click", function () {
       addSymbol(input.value);

@@ -931,15 +931,36 @@ async function init() {
   }
 
   // Restore controls only. Yearly data is fetched exclusively after the user
-  // explicitly queries, never during route activation or state restoration.
+  // explicitly queries or opens a shared parameter link.
   const linked = hasYearlyPanel && gahResearch.incoming();
-  if (linked) {
+  const shareYearlyParams = (hasYearlyPanel && typeof gahShare !== "undefined") ? gahShare.params() : null;
+  const sharedYearlySymbols = shareYearlyParams && shareYearlyParams.get("symbols")
+    ? gahShare.parseTypedSymbols(shareYearlyParams.get("symbols"), "stock", 20)
+    : [];
+  const hasSharedYearly = sharedYearlySymbols.length > 0;
+  if (hasSharedYearly) {
+    symbols = sharedYearlySymbols;
+    const sharedYear = shareYearlyParams.get("year") || "";
+    if (yearSelect) yearSelect.value = /^\d{4}$/.test(sharedYear) ? sharedYear : "";
+    if (typeSelect && symbols[0]) typeSelect.value = symbols[0].type;
+  } else if (linked) {
     symbols = [linked, ...symbols.filter(s => s.symbol !== linked.symbol || s.type !== linked.type)];
     yearSelect.value = linked.year || "";
     typeSelect.value = linked.type;
   }
-  if (hadState || linked) {
+  if (hadState || linked || hasSharedYearly) {
     renderTags();
+  }
+  if (hasYearlyPanel && typeof gahShare !== "undefined") {
+    gahShare.register("yearly", function () {
+      return {
+        symbols: gahShare.formatTypedSymbols(symbols),
+        year: yearSelect && yearSelect.value ? yearSelect.value : "",
+      };
+    });
+  }
+  if (hasSharedYearly) {
+    setTimeout(fetchData, 0);
   }
 
   if (hasYearlyPanel) gahResearch.bindPicker(item => {

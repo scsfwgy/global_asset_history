@@ -130,6 +130,11 @@
             <div class="status-row">
                 <p id="vixHeaderLine" class="vix-header-line" style="display:none;"><span id="vixHeaderBadge" class="vix-header-badge has-tip"></span></p>
                 <div class="header-settings-wrap">
+                    <button type="button" id="headerShareBtn" class="header-share-btn" data-i18n-attr="title|share.tooltip" data-i18n-attr-alt="aria-label|share.tooltip" aria-label="一键复制当前分析参数链接" title="一键复制当前分析参数链接">
+                        <svg class="icon-share" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+                        <svg class="icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                        <span class="header-share-label" data-i18n="share.button">分享</span>
+                    </button>
                     <button id="headerSettingsBtn" class="header-settings-btn" data-i18n-attr="title|nav.settings" data-i18n-attr-alt="aria-label|nav.settings" title="设置" aria-label="设置">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
                     </button>
@@ -4318,6 +4323,7 @@
     <script src="/js/knowledge-notices.js"></script>
     <script src="/js/api.js"></script>
     <script src="/js/research.js"></script>
+    <script src="/js/share-state.js"></script>
     <script src="/js/tool-nav.js"></script>
     <script src="/js/history.js"></script>
     <script src="/js/visitor-stats.js"></script>

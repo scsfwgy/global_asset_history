@@ -757,7 +757,12 @@
                 startInput.value = targetIndex === "VXN" ? "2001-01-01" : "2000-01-01";
             }
         }
-        if (endInput && !endInput.value) {
+        if (startInput && options.start && typeof gahShare !== "undefined" && gahShare.isIsoDate(options.start)) {
+            startInput.value = options.start;
+        }
+        if (endInput && options.end && typeof gahShare !== "undefined" && gahShare.isIsoDate(options.end)) {
+            endInput.value = options.end;
+        } else if (endInput && !endInput.value) {
             endInput.value = today;
         }
         var rawThreshold = options.threshold;
@@ -847,10 +852,23 @@
             openFearThresholdWithParams({
                 index: paramIndex || "VIX",
                 threshold: paramThreshold,
+                start: params.get("start"),
+                end: params.get("end"),
                 autorun: shouldAutorun,
                 updateUrl: false,
             });
             return;
+        }
+        var sharePeriod = params.get("period");
+        if (sharePeriod && ["1hour", "daily", "weekly", "monthly"].indexOf(sharePeriod) !== -1) {
+            _vixPeriod = sharePeriod;
+            document.querySelectorAll("#vixPeriodTabs .transfer-tab").forEach(function (btn) {
+                btn.classList.toggle("active", btn.dataset.vixPeriod === sharePeriod);
+            });
+        }
+        var shareCount = parseInt(params.get("count") || "", 10);
+        if (Number.isFinite(shareCount) && shareCount > 0 && $("vixCountInput")) {
+            $("vixCountInput").value = String(shareCount);
         }
         selectVixView(
             cleanPath === "/knowledge/vix-vxn-investing-signal"
@@ -869,6 +887,28 @@
         initReloadControls();
         initDemoControls();
         initFearThresholdControls();
+        if (typeof gahShare !== "undefined") {
+            gahShare.register("vix", function () {
+                var activeViewBtn = document.querySelector("#vixViewTabs .transfer-tab.active");
+                var view = activeViewBtn ? activeViewBtn.dataset.vixView : "chart";
+                if (view === "overview") return null;
+                if (view === "threshold") {
+                    return {
+                        view: "threshold",
+                        index: $("fearStatsIndex") ? $("fearStatsIndex").value : "VIX",
+                        threshold: $("fearStatsThreshold") ? $("fearStatsThreshold").value : "",
+                        start: $("fearStatsStartDate") ? $("fearStatsStartDate").value : "",
+                        end: $("fearStatsEndDate") ? $("fearStatsEndDate").value : "",
+                        autorun: "1",
+                    };
+                }
+                return {
+                    view: "chart",
+                    period: _vixPeriod,
+                    count: String(readCount()),
+                };
+            });
+        }
         var vixTab = document.querySelector('.tab-btn[data-tab="vix"]');
         if (vixTab) vixTab.addEventListener("click", function () {
             onTabActivated();

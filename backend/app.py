@@ -428,7 +428,7 @@ INDEXABLE_PATHS = {
 # Real last-modified dates per page group. Update these ONLY when the page's
 # HTML/content actually changes — Google discounts <lastmod> if it always shows
 # "today". Knowledge articles use the per-article "updated" field instead.
-INDEX_LASTMOD = "2026-12-12"
+INDEX_LASTMOD = "2026-12-24"
 TOOLS_LASTMOD = "2026-12-12"
 ETF_MARKET_LASTMOD = "2026-12-12"
 ASSETS_LASTMOD = "2026-12-06"
@@ -507,7 +507,7 @@ KNOWLEDGE_SUBTAB_I18N_KEYS = {
 }
 
 COMMON_PAGE_SCRIPTS = {
-    "i18n.js", "feature-updates.js", "knowledge-notices.js", "api.js", "history.js", "research.js",
+    "i18n.js", "feature-updates.js", "knowledge-notices.js", "api.js", "history.js", "research.js", "share-state.js",
     "visitor-stats.js", "site-settings.js", "vix-badge.js", "page-init.js", "page-router.js", "tool-nav.js",
 }
 

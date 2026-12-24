@@ -1193,7 +1193,37 @@ async function initHeatmap() {
   }
 
   restoreHmFilters();
+  if (typeof gahShare !== "undefined" && isHeatmapRoute()) {
+    var shareParams = gahShare.params();
+    var setIfValid = function (select, val) {
+      if (!select || !val) return;
+      if (Array.from(select.options).some(function (opt) { return opt.value === val && !opt.disabled; })) {
+        select.value = val;
+      }
+    };
+    setIfValid(hmMarketType, shareParams.get("market"));
+    setIfValid(hmPeriod, shareParams.get("period"));
+    setIfValid(hmView, shareParams.get("view"));
+    setIfValid(hmMeasure, shareParams.get("measure"));
+    if (shareParams.get("limit")) {
+      setIfValid(hmLimit, shareParams.get("limit"));
+      hmLimit.dataset.choice = hmLimit.value;
+    }
+    setIfValid(hmSizeBySel, shareParams.get("size"));
+  }
   hmSyncMarketControls();
+  if (typeof gahShare !== "undefined") {
+    gahShare.register("heatmap", function () {
+      return {
+        market: hmMarketType ? hmMarketType.value : "",
+        period: hmPeriod ? hmPeriod.value : "",
+        view: hmView ? hmView.value : "",
+        size: hmSizeBySel ? hmSizeBySel.value : "",
+        measure: hmMeasure ? hmMeasure.value : "",
+        limit: hmLimit ? hmLimit.value : "",
+      };
+    });
+  }
   hmSegment(hmMarketType, __("heatmap.marketType"));
   hmSegment(hmPeriod, __("heatmap.period"));
   hmSegment(hmView, hmText("view"));

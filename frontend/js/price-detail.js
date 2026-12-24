@@ -1990,11 +1990,28 @@
     }
     var params = new URLSearchParams(window.location.search);
     var linkedSymbol = (params.get("symbol") || "").trim().toUpperCase();
+    var sharedTax = params.get("tax");
     if (linkedSymbol) {
       input.value = linkedSymbol;
       if ($("pdTypeSelect") && params.get("type")) $("pdTypeSelect").value = params.get("type");
       var linkedYear = params.get("year");
       _pendingYear = linkedYear && /^\d{4}$/.test(linkedYear) ? linkedYear : "";
+      if ($("pdMinRange") && params.has("min")) $("pdMinRange").value = params.get("min");
+      if ($("pdMaxRange") && params.has("max")) $("pdMaxRange").value = params.get("max");
+    }
+    if (typeof gahShare !== "undefined") {
+      gahShare.register("detail", function () {
+        var sym = normalizeAssetSymbol(input.value || "", typeSelect ? typeSelect.value : "stock");
+        var taxEl = $("pdDividendTaxRate");
+        return {
+          symbol: sym,
+          type: typeSelect ? typeSelect.value : "stock",
+          year: $("pdYearSelect") && $("pdYearSelect").value ? $("pdYearSelect").value : "",
+          min: $("pdMinRange") && $("pdMinRange").value !== "" ? $("pdMinRange").value : "",
+          max: $("pdMaxRange") && $("pdMaxRange").value !== "" ? $("pdMaxRange").value : "",
+          tax: taxEl && taxEl.value !== "" ? taxEl.value : "",
+        };
+      });
     }
     btn.addEventListener("click", queryDetail);
     if (typeSelect) {
@@ -2029,12 +2046,16 @@
     }
     window.addEventListener("resize", scheduleFundamentalsHistoryResize);
     if (dividendTaxInput) {
-      try {
-        var savedTaxRate = localStorage.getItem("gah_dividend_tax_rate");
-        if (savedTaxRate != null && savedTaxRate !== "") {
-          dividendTaxInput.value = savedTaxRate;
-        }
-      } catch (_) {}
+      if (sharedTax !== null && sharedTax !== "" && Number.isFinite(Number(sharedTax))) {
+        dividendTaxInput.value = String(Math.min(100, Math.max(0, Number(sharedTax))));
+      } else {
+        try {
+          var savedTaxRate = localStorage.getItem("gah_dividend_tax_rate");
+          if (savedTaxRate != null && savedTaxRate !== "") {
+            dividendTaxInput.value = savedTaxRate;
+          }
+        } catch (_) {}
+      }
       dividendTaxInput.addEventListener("input", function () {
         var taxRate = getDividendTaxRate();
         try {
