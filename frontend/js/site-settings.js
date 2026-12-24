@@ -50,12 +50,9 @@
         menu.style.display = "block";
         var newLink = menu.querySelector('a[href*="kcn9via7j7oq"]');
         if (newLink) newLink.classList.add("highlight-link");
-        history.pushState({ _settingsOpen: true, _prev: location.pathname + location.search + location.hash }, "", "/settings");
         if (typeof _track === "function") _track("settings_click");
       } else {
         menu.style.display = "none";
-        var prev = (history.state && history.state._prev) || "/";
-        history.replaceState({}, "", prev);
       }
     }
 

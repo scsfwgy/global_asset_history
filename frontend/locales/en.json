@@ -176,7 +176,10 @@
     "tooltip": "Copy shareable link with current analysis parameters",
     "copiedShort": "Copied",
     "copiedToast": "Share link copied — opening it restores your current analysis parameters",
-    "copyFailed": "Copy failed. Please copy the URL from your browser address bar"
+    "copyFailed": "Copy failed. Please copy the URL from your browser address bar",
+    "exportCard": "Export PNG",
+    "exportCardDone": "Share card PNG exported",
+    "exportCardFailed": "Failed to export share card"
   },
   "settings": {
     "theme": "Dark Mode",
@@ -1323,6 +1326,8 @@
     "fetchedAt": "Fetched at",
     "lastSession": "Last session",
     "cachedQuote": "Cached quote",
+    "preMarket": "Pre",
+    "postMarket": "Post",
     "quotePrice": "Quote",
     "resultAsOf": "Tiles generated at",
     "pulseToggle": "Expand or collapse global market pulse",

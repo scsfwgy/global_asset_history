@@ -304,6 +304,202 @@
     }
   }
 
+  function roundRectPath(ctx, x, y, w, h, r) {
+    var radius = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + radius, y);
+    ctx.arcTo(x + w, y, x + w, y + h, radius);
+    ctx.arcTo(x + w, y + h, x, y + h, radius);
+    ctx.arcTo(x, y + h, x, y, radius);
+    ctx.arcTo(x, y, x + w, y, radius);
+    ctx.closePath();
+  }
+
+  function svgToImage(svgEl) {
+    return new Promise(function (resolve) {
+      if (!svgEl) { resolve(null); return; }
+      try {
+        var clone = svgEl.cloneNode(true);
+        var vb = (clone.getAttribute("viewBox") || "").trim().split(/\s+/).map(Number);
+        var w = (vb.length === 4 && vb[2] > 0) ? vb[2] : (svgEl.clientWidth || 960);
+        var h = (vb.length === 4 && vb[3] > 0) ? vb[3] : (svgEl.clientHeight || 360);
+        clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+        clone.setAttribute("width", String(w));
+        clone.setAttribute("height", String(h));
+        // Resolve CSS custom properties used in inline SVG styles.
+        var cs = getComputedStyle(document.documentElement);
+        var serialized = new XMLSerializer().serializeToString(clone).replace(/var\((--[a-zA-Z0-9-]+)(?:,\s*([^)]+))?\)/g, function (_, name, fb) {
+          var val = cs.getPropertyValue(name).trim();
+          return val || (fb ? fb.trim() : "#888");
+        });
+        var blob = new Blob([serialized], { type: "image/svg+xml;charset=utf-8" });
+        var url = URL.createObjectURL(blob);
+        var img = new Image();
+        img.onload = function () {
+          URL.revokeObjectURL(url);
+          resolve({ img: img, width: w, height: h });
+        };
+        img.onerror = function () {
+          URL.revokeObjectURL(url);
+          resolve(null);
+        };
+        img.src = url;
+      } catch (_) {
+        resolve(null);
+      }
+    });
+  }
+
+  function exportCard(spec) {
+    if (typeof document === "undefined" || !spec) return Promise.resolve(false);
+    var isLight = document.documentElement.getAttribute("data-theme") === "light";
+    var cs = getComputedStyle(document.documentElement);
+    var posColor = cs.getPropertyValue("--data-positive").trim() || "#30d158";
+    var negColor = cs.getPropertyValue("--data-negative").trim() || "#ff453a";
+    var accentColor = cs.getPropertyValue("--tool-accent").trim() || "#2997ff";
+    var bgColor = isLight ? "#f5f5f7" : "#0b0d12";
+    var cardBg = isLight ? "#ffffff" : "#151922";
+    var tileBg = isLight ? "#f7f8fa" : "#1d2230";
+    var borderColor = isLight ? "rgba(0,0,0,0.08)" : "rgba(255,255,255,0.10)";
+    var textPrimary = isLight ? "#1d1d1f" : "#f5f5f7";
+    var textSecondary = isLight ? "#6e6e73" : "#98a2b3";
+
+    var metrics = Array.isArray(spec.metrics) ? spec.metrics.slice(0, 4) : [];
+    var W = 1200;
+    var pad = 44;
+    var hasChart = Boolean(spec.chartSvg);
+    var chartBoxH = hasChart ? 380 : 0;
+    var metricsH = metrics.length ? 116 : 0;
+    var H = 190 + metricsH + (hasChart ? chartBoxH + 28 : 0) + 64;
+
+    return svgToImage(spec.chartSvg).then(function (svgInfo) {
+      var scale = 2;
+      var canvas = document.createElement("canvas");
+      canvas.width = W * scale;
+      canvas.height = H * scale;
+      var ctx = canvas.getContext("2d");
+      if (!ctx) return false;
+      ctx.scale(scale, scale);
+
+      var fontSans = '-apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Helvetica Neue", Arial, sans-serif';
+
+      // Outer backdrop
+      ctx.fillStyle = bgColor;
+      ctx.fillRect(0, 0, W, H);
+
+      // Main card container
+      roundRectPath(ctx, 20, 20, W - 40, H - 40, 24);
+      ctx.fillStyle = cardBg;
+      ctx.fill();
+      ctx.strokeStyle = borderColor;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      // Top badge
+      var cursorY = 58;
+      if (spec.badge) {
+        ctx.font = "600 15px " + fontSans;
+        var bw = ctx.measureText(spec.badge).width + 26;
+        roundRectPath(ctx, pad, cursorY - 22, bw, 32, 16);
+        ctx.fillStyle = isLight ? "rgba(41,151,255,0.12)" : "rgba(41,151,255,0.18)";
+        ctx.fill();
+        ctx.fillStyle = accentColor;
+        ctx.fillText(spec.badge, pad + 13, cursorY);
+        cursorY += 42;
+      }
+
+      // Title & subtitle
+      ctx.fillStyle = textPrimary;
+      ctx.font = "700 32px " + fontSans;
+      ctx.fillText(String(spec.title || "GlobalAssetHistory").slice(0, 60), pad, cursorY);
+      cursorY += 30;
+      if (spec.subtitle) {
+        ctx.fillStyle = textSecondary;
+        ctx.font = "400 17px " + fontSans;
+        ctx.fillText(String(spec.subtitle).slice(0, 96), pad, cursorY);
+      }
+      cursorY += 28;
+
+      // Metrics row
+      if (metrics.length) {
+        var gap = 16;
+        var colW = (W - pad * 2 - gap * (metrics.length - 1)) / metrics.length;
+        metrics.forEach(function (m, idx) {
+          var mx = pad + idx * (colW + gap);
+          roundRectPath(ctx, mx, cursorY, colW, 96, 14);
+          ctx.fillStyle = tileBg;
+          ctx.fill();
+          ctx.strokeStyle = borderColor;
+          ctx.lineWidth = 1;
+          ctx.stroke();
+
+          ctx.fillStyle = textSecondary;
+          ctx.font = "500 15px " + fontSans;
+          ctx.fillText(String(m.label || "").slice(0, 24), mx + 18, cursorY + 32);
+
+          ctx.fillStyle = m.tone === "positive" ? posColor : (m.tone === "negative" ? negColor : textPrimary);
+          ctx.font = "700 26px " + fontSans;
+          ctx.fillText(String(m.value || "—").slice(0, 22), mx + 18, cursorY + 72);
+        });
+        cursorY += metricsH;
+      }
+
+      // Embedded SVG chart
+      if (svgInfo && svgInfo.img) {
+        var boxX = pad;
+        var boxW = W - pad * 2;
+        roundRectPath(ctx, boxX, cursorY, boxW, chartBoxH, 16);
+        ctx.fillStyle = tileBg;
+        ctx.fill();
+        ctx.strokeStyle = borderColor;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        var innerPad = 14;
+        var availW = boxW - innerPad * 2;
+        var availH = chartBoxH - innerPad * 2;
+        var ratio = Math.min(availW / svgInfo.width, availH / svgInfo.height);
+        var drawW = svgInfo.width * ratio;
+        var drawH = svgInfo.height * ratio;
+        var drawX = boxX + (boxW - drawW) / 2;
+        var drawY = cursorY + (chartBoxH - drawH) / 2;
+        ctx.drawImage(svgInfo.img, drawX, drawY, drawW, drawH);
+        cursorY += chartBoxH + 24;
+      }
+
+      // Footer watermark
+      var footerY = H - 44;
+      ctx.fillStyle = textSecondary;
+      ctx.font = "600 15px " + fontSans;
+      var host = (window.location && window.location.host) ? window.location.host : "qqq.tools24.uk";
+      ctx.fillText("GlobalAssetHistory · " + host, pad, footerY);
+      var stamp = new Date().toISOString().slice(0, 10);
+      var stampW = ctx.measureText(stamp).width;
+      ctx.font = "400 14px " + fontSans;
+      ctx.fillText(stamp, W - pad - stampW, footerY);
+
+      return new Promise(function (resolve) {
+        canvas.toBlob(function (blob) {
+          if (!blob) {
+            showToast(t("share.exportCardFailed", "导出分享图失败"));
+            resolve(false);
+            return;
+          }
+          var dlUrl = URL.createObjectURL(blob);
+          var a = document.createElement("a");
+          a.href = dlUrl;
+          a.download = String(spec.filename || "global-asset-history.png").replace(/[^a-zA-Z0-9._-]/g, "-");
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          setTimeout(function () { URL.revokeObjectURL(dlUrl); }, 1000);
+          showToast(t("share.exportCardDone", "已导出高清分享图"));
+          resolve(true);
+        }, "image/png");
+      });
+    });
+  }
+
   var api = {
     register: register,
     params: params,
@@ -311,6 +507,7 @@
     buildUrl: buildUrl,
     buildUrlFromParts: buildUrlFromParts,
     share: share,
+    exportCard: exportCard,
     isIsoDate: isIsoDate,
     formatTypedSymbols: formatTypedSymbols,
     parseTypedSymbols: parseTypedSymbols,

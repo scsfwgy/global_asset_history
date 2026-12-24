@@ -176,7 +176,10 @@
     "tooltip": "一键复制当前分析参数链接",
     "copiedShort": "已复制",
     "copiedToast": "已复制分享链接，对方打开即可看到当前分析参数",
-    "copyFailed": "复制失败，请手动复制浏览器地址栏链接"
+    "copyFailed": "复制失败，请手动复制浏览器地址栏链接",
+    "exportCard": "导出分享图",
+    "exportCardDone": "已导出高清分享图",
+    "exportCardFailed": "导出分享图失败"
   },
   "settings": {
     "theme": "深色模式",
@@ -1319,6 +1322,8 @@
     "fetchedAt": "获取于",
     "lastSession": "最近交易日",
     "cachedQuote": "缓存行情",
+    "preMarket": "盘前",
+    "postMarket": "盘后",
     "quotePrice": "报价",
     "resultAsOf": "图块生成于",
     "pulseToggle": "展开或收起全球大盘情绪",

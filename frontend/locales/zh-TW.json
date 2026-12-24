@@ -176,7 +176,10 @@
     "tooltip": "一鍵複製目前分析參數連結",
     "copiedShort": "已複製",
     "copiedToast": "已複製分享連結，對方打開即可看到目前分析參數",
-    "copyFailed": "複製失敗，請手動複製瀏覽器網址列連結"
+    "copyFailed": "複製失敗，請手動複製瀏覽器網址列連結",
+    "exportCard": "匯出分享圖",
+    "exportCardDone": "已匯出高清分享圖",
+    "exportCardFailed": "匯出分享圖失敗"
   },
   "settings": {
     "theme": "深色模式",
@@ -1319,6 +1322,8 @@
     "fetchedAt": "取得於",
     "lastSession": "最近交易日",
     "cachedQuote": "快取行情",
+    "preMarket": "盤前",
+    "postMarket": "盤後",
     "quotePrice": "報價",
     "resultAsOf": "圖塊產生於",
     "pulseToggle": "展開或收起全球大盤情緒",

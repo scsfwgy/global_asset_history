@@ -152,3 +152,69 @@ def test_missing_quote_uses_daily_snapshot_with_original_date(monkeypatch):
     assert row["trade_date"] == "2026-11-09"
     assert row["fetched_at"] == homepage_quotes.iso_time(series.fetched_at)
     assert row["quote_at"] is None
+
+
+def test_yahoo_daily_timestamp_normalizes_to_exchange_local_date():
+    # Sydney summer time (AEDT, UTC+11): 2026-01-02 10:00 local == 2026-01-01 23:00 UTC.
+    sydney_open_utc = int(datetime(2026, 1, 1, 23, 0, tzinfo=timezone.utc).timestamp())
+    normalized = fetchers._normalize_exchange_day_timestamp(sydney_open_utc, tz_name="Australia/Sydney")
+    assert datetime.fromtimestamp(normalized, tz=timezone.utc).date().isoformat() == "2026-01-02"
+
+    # US market (America/New_York): 2026-01-02 14:30 UTC == 09:30 EST -> 2026-01-02.
+    ny_open_utc = int(datetime(2026, 1, 2, 14, 30, tzinfo=timezone.utc).timestamp())
+    assert datetime.fromtimestamp(
+        fetchers._normalize_exchange_day_timestamp(ny_open_utc, tz_name="America/New_York"),
+        tz=timezone.utc,
+    ).date().isoformat() == "2026-01-02"
+
+
+def test_heatmap_period_start_uses_market_timezone(monkeypatch):
+    # 2026-05-31 17:00 UTC == 2026-06-01 01:00 Asia/Shanghai == 2026-05-31 13:00 America/New_York
+    fixed_utc = datetime(2026, 5, 31, 17, 0, tzinfo=timezone.utc)
+
+    class _FakeDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return fixed_utc.astimezone(tz) if tz else fixed_utc.replace(tzinfo=None)
+
+    monkeypatch.setattr(svc, "datetime", _FakeDateTime)
+    cn_start = datetime.fromtimestamp(svc._period_start_ts("month", "cn_stock"), tz=timezone.utc).date().isoformat()
+    us_start = datetime.fromtimestamp(svc._period_start_ts("month", "stock"), tz=timezone.utc).date().isoformat()
+    assert cn_start == "2026-06-01"
+    assert us_start == "2026-05-01"
+    assert svc._period_label("month", "cn_stock") == "2026-06"
+    assert svc._period_label("month", "stock") == "2026-05"
+
+
+def test_yahoo_home_quotes_expose_pre_and_post_market_extended_session(monkeypatch):
+    monkeypatch.setattr(svc, "_yahoo_quote_batch", lambda symbols: [
+        {
+            "symbol": "NVDA",
+            "price": 135.0,
+            "change_pct": 1.5,
+            "trade_time": 1794340800,
+            "exchange_timezone": "America/New_York",
+            "market_state": "PRE",
+            "pre_market_price": 136.35,
+            "pre_market_change_pct": 1.0,
+            "volume": 1000,
+        },
+        {
+            "symbol": "AAPL",
+            "price": 220.0,
+            "change_pct": -0.5,
+            "trade_time": 1794340800,
+            "exchange_timezone": "America/New_York",
+            "market_state": "POST",
+            "post_market_price": 218.9,
+            "post_market_change_pct": -0.5,
+            "volume": 2000,
+        },
+    ])
+    quotes = {q["symbol"]: q for q in svc._yahoo_home_quotes(["NVDA", "AAPL"], {})}
+    nvda_fields = svc._home_quote_fields(quotes["NVDA"])
+    aapl_fields = svc._home_quote_fields(quotes["AAPL"])
+    assert nvda_fields["extended_session"] == "pre"
+    assert nvda_fields["extended_change_pct"] == 1.0
+    assert aapl_fields["extended_session"] == "post"
+    assert aapl_fields["extended_change_pct"] == -0.5

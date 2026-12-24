@@ -1363,6 +1363,40 @@ function renderBacktestResult(symbol, result) {
   const actions = $("btAssetActions");
   actions.replaceChildren();
   if (result.target_mode !== "portfolio") gahResearch.actions(actions, result, null, result.start_date, result.end_date);
+  if (typeof gahShare !== "undefined" && typeof gahShare.exportCard === "function") {
+    const exportBtn = document.createElement("button");
+    exportBtn.type = "button";
+    exportBtn.id = "btExportCardBtn";
+    exportBtn.className = "research-btn";
+    exportBtn.textContent = __("share.exportCard");
+    exportBtn.onclick = function () {
+      const holdings = (result.portfolio && result.portfolio.holdings) || [];
+      const titleText = result.target_mode === "portfolio"
+        ? holdings.slice(0, 4).map(function (h) { return h.symbol + " " + Math.round(h.target_weight) + "%"; }).join(" + ")
+        : (result.symbol || "Backtest");
+      const maxDd = summary.pressure && summary.pressure.max_drawdown_pct != null ? Number(summary.pressure.max_drawdown_pct) : null;
+      const retPct = Number(summary.total_return_pct || 0);
+      const irrPct = Number(summary.annualized_return_pct || 0);
+      const curLabel = result.currency || _btCurrency || "USD";
+      const metrics = [
+        { label: __("backtest.finalValue"), value: formatBtMoney(summary.final_value, curLabel), tone: "neutral" },
+        { label: __("backtest.totalReturn"), value: (retPct >= 0 ? "+" : "") + retPct.toFixed(2) + "%", tone: retPct >= 0 ? "positive" : "negative" },
+        { label: __("backtest.irrAnnualized"), value: (irrPct >= 0 ? "+" : "") + irrPct.toFixed(2) + "%", tone: irrPct >= 0 ? "positive" : "negative" },
+      ];
+      if (maxDd !== null && Number.isFinite(maxDd)) {
+        metrics.push({ label: __("yearly.maxDrawdown"), value: "-" + Math.abs(maxDd).toFixed(2) + "%", tone: "negative" });
+      }
+      gahShare.exportCard({
+        filename: (result.symbol || "portfolio") + "-backtest-" + (result.end_date || "card") + ".png",
+        badge: __("toolsNav.backtest") + " · " + String(result.strategy || "DCA").toUpperCase(),
+        title: titleText,
+        subtitle: (result.start_date || "") + " ~ " + (result.end_date || "") + " · " + __("backtest.totalInvested") + " " + formatBtMoney(summary.total_invested, curLabel),
+        metrics: metrics,
+        chartSvg: $("btChart") ? $("btChart").querySelector("svg") : null,
+      });
+    };
+    actions.append(exportBtn);
+  }
   renderPortfolioHoldings(result);
 
   const isPortfolio = result.target_mode === "portfolio";

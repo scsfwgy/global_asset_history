@@ -504,8 +504,10 @@ function renderTable(result) {
   _chartHidden = [];
   renderMultiLineChart(data, activeSymbols, [], drawdowns);
 
-  // Populate backtest options and show the section
-  try { populateBacktestOptions(); } catch (btErr) { console.error("bt opt fail:", btErr); }
+  // Populate backtest options only when backtest.js is present on the route
+  if (typeof populateBacktestOptions === "function") {
+    try { populateBacktestOptions(); } catch (btErr) { console.error("bt opt fail:", btErr); }
+  }
   if (btWrap) btWrap.style.display = "";
 }
 
@@ -1007,6 +1009,37 @@ async function init() {
   }
 
   if (refreshBtn) refreshBtn.addEventListener("click", fetchData);
+
+  // Export share card button
+  var pcExportBtn = $("pcExportCardBtn");
+  if (pcExportBtn && typeof gahShare !== "undefined" && typeof gahShare.exportCard === "function") {
+    pcExportBtn.addEventListener("click", function () {
+      if (!_chartData || !_chartSymbols || !_chartSymbols.length) return;
+      var symNames = _chartSymbols.map(function (entry) {
+        return typeof entry === "string" ? entry : (entry && entry.symbol) || "";
+      }).filter(Boolean);
+      if (!symNames.length) return;
+      var metrics = symNames.slice(0, 4).map(function (sym) {
+        var yearlyMap = _chartData[sym] || {};
+        var years = Object.keys(yearlyMap).sort();
+        var latestYear = years[years.length - 1];
+        var val = latestYear != null ? Number(yearlyMap[latestYear]) : null;
+        return {
+          label: sym + (latestYear ? " (" + latestYear + ")" : ""),
+          value: val != null && Number.isFinite(val) ? ((val >= 0 ? "+" : "") + val.toFixed(2) + "%") : "—",
+          tone: val != null && Number.isFinite(val) ? (val >= 0 ? "positive" : "negative") : "neutral",
+        };
+      });
+      gahShare.exportCard({
+        filename: symNames.slice(0, 3).join("-") + "-yearly.png",
+        badge: __("toolsNav.yearly"),
+        title: symNames.join(" / "),
+        subtitle: __("yearly.chartTitle"),
+        metrics: metrics,
+        chartSvg: $("pcChartSvg") ? $("pcChartSvg").querySelector("svg") : null,
+      });
+    });
+  }
 
   // Chart close button
   var chartClose = $("pcChartClose");

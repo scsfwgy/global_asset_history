@@ -129,3 +129,43 @@ assert.strictEqual(
 """
     proc = subprocess.run([node, "-e", script, str(SHARE_JS)], capture_output=True, text=True, check=False)
     assert proc.returncode == 0, f"Node test failed:\nstdout: {proc.stdout}\nstderr: {proc.stderr}"
+
+
+def test_dynamic_og_metadata_for_shared_urls_keeps_clean_canonical():
+    client = app.test_client()
+
+    resp = client.get("/zh/backtest?mode=single&symbol=NVDA&strategy=dca&start=2022-01-01")
+    assert resp.status_code == 200
+    html = resp.get_data(as_text=True)
+    assert "<title>NVDA DCA 投资回测 - GlobalAssetHistory</title>" in html
+    assert 'property="og:title" content="NVDA DCA 投资回测 - GlobalAssetHistory"' in html
+    assert 'rel="canonical" href="' in html
+    assert 'symbol=NVDA' not in html.split('rel="canonical"', 1)[1].split(">", 1)[0]
+
+    resp_en = client.get("/en/yearly?symbols=stock:AAPL,crypto:BTC")
+    assert resp_en.status_code == 200
+    html_en = resp_en.get_data(as_text=True)
+    assert "<title>AAPL / BTC Yearly Returns - GlobalAssetHistory</title>" in html_en
+    assert 'property="og:title" content="AAPL / BTC Yearly Returns - GlobalAssetHistory"' in html_en
+
+    resp_pf = client.get("/zh/backtest?mode=portfolio&portfolio=stock:QQQ:60,stock:TLT:40")
+    assert resp_pf.status_code == 200
+    assert "QQQ 60% + TLT 40% 组合回测" in resp_pf.get_data(as_text=True)
+
+    # Malicious query values must be ignored instead of injected into title/meta.
+    resp_bad = client.get("/zh/detail?symbol=<script>alert(1)</script>")
+    assert resp_bad.status_code == 200
+    assert "<script>alert(1)</script>" not in resp_bad.get_data(as_text=True)
+
+
+def test_ux_fixes_and_export_card_wiring():
+    settings_js = (ROOT / "frontend" / "js" / "site-settings.js").read_text(encoding="utf-8")
+    assert '"/settings"' not in settings_js
+
+    vix_badge_js = (ROOT / "frontend" / "js" / "vix-badge.js").read_text(encoding="utf-8")
+    assert "vix-badge-short" in vix_badge_js
+    assert "vix-badge-full" in vix_badge_js
+
+    share_js = SHARE_JS.read_text(encoding="utf-8")
+    assert "exportCard:" in share_js
+    assert 'id="pcExportCardBtn"' in (ROOT / "frontend" / "price-change.html").read_text(encoding="utf-8")

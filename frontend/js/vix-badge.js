@@ -122,13 +122,21 @@
 
         updateHeaderBackground(zone);
         line.style.display = "";
-        badge.textContent = "VIX " + numericVix.toFixed(2) + " · " +
+        var fullText = "VIX " + numericVix.toFixed(2) + " · " +
             (numericVix >= 35 ? __("vix.badgeExtremePanic") :
              numericVix >= 25 ? __("vix.badgeHighFear") :
              numericVix >= 20 ? __("vix.badgeFear") :
              numericVix >= 15 ? __("vix.badgeNormal") :
              numericVix >= 12 ? __("vix.badgeLowVol") :
              __("vix.badgeExtremeCalm"));
+        var shortText = "VIX " + numericVix.toFixed(2) + " · " + zone.label;
+        var fullSpan = document.createElement("span");
+        fullSpan.className = "vix-badge-full";
+        fullSpan.textContent = fullText;
+        var shortSpan = document.createElement("span");
+        shortSpan.className = "vix-badge-short";
+        shortSpan.textContent = shortText;
+        badge.replaceChildren(fullSpan, shortSpan);
         badge.className = "vix-header-badge has-tip is-clickable " + zone.cls;
         badge.title = vixRuleTip();
     }

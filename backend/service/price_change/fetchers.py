@@ -6,7 +6,8 @@ import math
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
-from typing import Dict, List
+from typing import Dict, List, Optional
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .common import (
     BINANCE_MAX_LIMIT,
@@ -145,6 +146,27 @@ def _fetch_daily_series_stock(symbol: str) -> PriceSeries:
     return direct
 
 
+def _normalize_exchange_day_timestamp(
+    ts: int,
+    tz_name: Optional[str] = None,
+    gmtoffset: Optional[int] = None,
+) -> int:
+    """Convert an exchange timestamp to UTC midnight of the exchange-local trading date."""
+    tz = timezone.utc
+    if tz_name:
+        try:
+            tz = ZoneInfo(str(tz_name))
+        except (ValueError, ZoneInfoNotFoundError):
+            tz = timezone.utc
+    elif gmtoffset is not None:
+        try:
+            tz = timezone(timedelta(seconds=int(gmtoffset)))
+        except (TypeError, ValueError):
+            tz = timezone.utc
+    local_day = datetime.fromtimestamp(ts, tz=tz).date()
+    return int(datetime.combine(local_day, datetime.min.time(), tzinfo=timezone.utc).timestamp())
+
+
 def _fetch_daily_series_stock_direct(symbol: str) -> PriceSeries:
     try:
         resp = _session.get(
@@ -165,7 +187,14 @@ def _fetch_daily_series_stock_direct(symbol: str) -> PriceSeries:
 
     try:
         result = data["chart"]["result"][0]
-        timestamps = result["timestamp"]
+        meta = result.get("meta") or {}
+        tz_name = meta.get("exchangeTimezoneName")
+        gmtoffset = meta.get("gmtoffset")
+        raw_timestamps = result["timestamp"]
+        timestamps = [
+            _normalize_exchange_day_timestamp(ts, tz_name=tz_name, gmtoffset=gmtoffset)
+            for ts in raw_timestamps
+        ]
         quote = result["indicators"]["quote"][0]
         raw_closes = quote["close"]
         adjclose = result.get("indicators", {}).get("adjclose")
@@ -205,7 +234,10 @@ def _fetch_daily_series_stock_yfinance(symbol: str) -> PriceSeries:
             logger.warning("yfinance returned empty for %s", symbol)
             return empty_series("yfinance", "empty data")
 
-        timestamps = [int(t.timestamp()) for t in hist.index]
+        timestamps = [
+            int(datetime(t.year, t.month, t.day, tzinfo=timezone.utc).timestamp())
+            for t in hist.index
+        ]
         if "Adj Close" in hist.columns and not hist["Adj Close"].isna().all():
             closes = hist["Adj Close"].tolist()
         else:
@@ -909,7 +941,7 @@ def _fetch_daily_series_cn_stock_tencent(symbol: str) -> PriceSeries:
     """
     tencent_sym = _cn_tencent_symbol(symbol)
     all_rows: List[list] = []
-    end_date = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    end_date = datetime.now(timezone(timedelta(hours=8))).strftime("%Y-%m-%d")
     max_pages = 100  # safety valve for infinite loop
 
     for _ in range(max_pages):

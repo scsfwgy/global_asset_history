@@ -290,12 +290,19 @@ function hmFormatTime(value) {
 function hmQuoteLabel(item) {
   var stamp = hmFormatTime(item.quote_at || item.fetched_at);
   var label = item.quote_at ? __("heatmap.quotedAt") : __("heatmap.fetchedAt");
+  var ext = "";
+  if (item.extended_session && item.extended_change_pct != null) {
+    var extVal = Number(item.extended_change_pct);
+    var extSign = extVal > 0 ? "+" : "";
+    var extKey = item.extended_session === "pre" ? "heatmap.preMarket" : "heatmap.postMarket";
+    ext = __(extKey) + " " + extSign + extVal.toFixed(2) + "%";
+  }
   if (item.stale || item.market_closed) {
     var status = __(item.stale ? "heatmap.cachedQuote" : "heatmap.lastSession");
-    return [status, item.quote_at ? stamp : item.trade_date, item.quote_at ? "" : (stamp && label + " " + stamp)]
+    return [status, ext, item.quote_at ? stamp : item.trade_date, item.quote_at ? "" : (stamp && label + " " + stamp)]
       .filter(Boolean).join(" · ");
   }
-  return stamp ? label + " " + stamp : (item.trade_date || "");
+  return [ext, stamp ? label + " " + stamp : (item.trade_date || "")].filter(Boolean).join(" · ");
 }
 
 function hmUpdateFreshness(result, requestFailed) {

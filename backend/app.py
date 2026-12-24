@@ -895,6 +895,216 @@ def _is_indexable_content_path(page_path: str, lang: str) -> bool:
     return True
 
 
+_SHARE_SYMBOL_RE = re.compile(r"^[A-Z0-9.^=_&-]{1,30}$")
+_SHARE_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def _clean_share_symbol(raw: str) -> str:
+    s = str(raw or "").strip().upper()
+    if ":" in s:
+        s = s.split(":", 1)[1].strip()
+    return s if _SHARE_SYMBOL_RE.match(s) else ""
+
+
+def _clean_share_symbol_list(raw: str, limit: int = 4) -> list[str]:
+    out = []
+    for part in str(raw or "").split(","):
+        sym = _clean_share_symbol(part)
+        if sym and sym not in out:
+            out.append(sym)
+            if len(out) >= limit:
+                break
+    return out
+
+
+def _clean_share_date(raw: str) -> str:
+    s = str(raw or "").strip()
+    return s if _SHARE_DATE_RE.match(s) else ""
+
+
+def _apply_share_seo_overrides(page_path: str, lang: str, title: str, desc: str, args) -> tuple[str, str]:
+    """Generate descriptive title/OG preview text when a tool URL carries share parameters."""
+    if not args:
+        return title, desc
+    is_en = lang == "en"
+    is_tw = lang == "zh-TW"
+    brand = "GlobalAssetHistory"
+
+    def pick(zh_cn: str, zh_tw: str, en: str) -> str:
+        return en if is_en else (zh_tw if is_tw else zh_cn)
+
+    if page_path == "/backtest":
+        if args.get("tab") == "compare":
+            syms = _clean_share_symbol_list(args.get("symbols", ""), 4)
+            if syms:
+                joined = " vs ".join(syms)
+                start = _clean_share_date(args.get("start", ""))
+                return (
+                    pick(f"{joined} 回测对比 - {brand}", f"{joined} 回測對比 - {brand}", f"{joined} Backtest Comparison - {brand}"),
+                    pick(
+                        f"查看 {joined} 历史一次性投入收益与走势对比{f'（自 {start} 起）' if start else ''}。",
+                        f"查看 {joined} 歷史一次性投入收益與走勢對比{f'（自 {start} 起）' if start else ''}。",
+                        f"Compare historical lump-sum returns and trajectories for {joined}{f' since {start}' if start else ''}.",
+                    ),
+                )
+        if args.get("mode") == "portfolio" or args.get("portfolio"):
+            legs = []
+            for part in str(args.get("portfolio", "")).split(","):
+                segs = part.strip().split(":")
+                if len(segs) == 3:
+                    sym = _clean_share_symbol(segs[1])
+                    try:
+                        w = float(segs[2])
+                    except ValueError:
+                        continue
+                    if sym and w > 0:
+                        legs.append(f"{sym} {int(w) if w.is_integer() else round(w, 1)}%")
+                        if len(legs) >= 4:
+                            break
+            if legs:
+                label = " + ".join(legs)
+                start = _clean_share_date(args.get("start", ""))
+                return (
+                    pick(f"{label} 组合回测 - {brand}", f"{label} 組合回測 - {brand}", f"{label} Portfolio Backtest - {brand}"),
+                    pick(
+                        f"查看 {label} 投资组合历史回测表现{f'（自 {start} 起）' if start else ''}，点击打开完整参数。",
+                        f"查看 {label} 投資組合歷史回測表現{f'（自 {start} 起）' if start else ''}，點擊打開完整參數。",
+                        f"Interactive portfolio backtest for {label}{f' since {start}' if start else ''}. Open to view full results.",
+                    ),
+                )
+        sym = _clean_share_symbol(args.get("symbol", ""))
+        if sym:
+            start = _clean_share_date(args.get("start", ""))
+            strategy = str(args.get("strategy", "")).upper()
+            strat_tag = f" {strategy}" if strategy in ("DCA", "VCA") else ""
+            return (
+                pick(f"{sym}{strat_tag} 投资回测 - {brand}", f"{sym}{strat_tag} 投資回測 - {brand}", f"{sym}{strat_tag} Backtest - {brand}"),
+                pick(
+                    f"查看 {sym} 历史{strat_tag or ''}回测收益、年化回报与最大回撤{f'（自 {start} 起）' if start else ''}。",
+                    f"查看 {sym} 歷史{strat_tag or ''}回測收益、年化回報與最大回撤{f'（自 {start} 起）' if start else ''}。",
+                    f"Historical{strat_tag} backtest returns, IRR, and drawdown for {sym}{f' since {start}' if start else ''}.",
+                ),
+            )
+
+    elif page_path == "/yearly":
+        syms = _clean_share_symbol_list(args.get("symbols", "") or args.get("symbol", ""), 4)
+        if syms:
+            joined = " / ".join(syms)
+            return (
+                pick(f"{joined} 历年涨跌幅对比 - {brand}", f"{joined} 歷年漲跌幅對比 - {brand}", f"{joined} Yearly Returns - {brand}"),
+                pick(
+                    f"查看 {joined} 各年度涨跌幅、最大回撤与历史趋势对比。",
+                    f"查看 {joined} 各年度漲跌幅、最大回撤與歷史趨勢對比。",
+                    f"Compare annual returns, max drawdowns, and historical trends for {joined}.",
+                ),
+            )
+
+    elif page_path == "/detail":
+        sym = _clean_share_symbol(args.get("symbol", ""))
+        if sym:
+            return (
+                pick(f"{sym} 历史收益与基本面详情 - {brand}", f"{sym} 歷史收益與基本面詳情 - {brand}", f"{sym} Historical Returns & Fundamentals - {brand}"),
+                pick(
+                    f"查看 {sym} 历史收益概览、持有期分析、最大回撤与基本面估值数据。",
+                    f"查看 {sym} 歷史收益概覽、持有期分析、最大回撤與基本面估值資料。",
+                    f"Historical performance, holding-period analysis, drawdowns, and fundamentals for {sym}.",
+                ),
+            )
+
+    elif page_path == "/stock-compare":
+        syms = _clean_share_symbol_list(args.get("symbols", ""), 4)
+        if len(syms) >= 2:
+            joined = " vs ".join(syms)
+            return (
+                pick(f"{joined} 美股收益对比 - {brand}", f"{joined} 美股收益對比 - {brand}", f"{joined} US Stock Comparison - {brand}"),
+                pick(
+                    f"对比 {joined} 的历史总回报、税后分红、最大回撤与同期回测表现。",
+                    f"對比 {joined} 的歷史總回報、稅後分紅、最大回撤與同期回測表現。",
+                    f"Compare total returns, dividends, max drawdowns, and backtest curves for {joined}.",
+                ),
+            )
+
+    elif page_path == "/crash":
+        sym = _clean_share_symbol(args.get("symbol", ""))
+        if sym:
+            th = str(args.get("threshold", "")).strip()
+            th_ok = th if re.match(r"^\d+(\.\d{1,2})?$", th) else ""
+            return (
+                pick(
+                    f"{sym} 历史暴跌统计{f'（≥{th_ok}%）' if th_ok else ''} - {brand}",
+                    f"{sym} 歷史暴跌統計{f'（≥{th_ok}%）' if th_ok else ''} - {brand}",
+                    f"{sym} Crash Statistics{f' (≥{th_ok}%)' if th_ok else ''} - {brand}",
+                ),
+                pick(
+                    f"统计 {sym} 历史暴跌次数、最大跌幅与修复天数分布。",
+                    f"統計 {sym} 歷史暴跌次數、最大跌幅與修復天數分佈。",
+                    f"Historical crash events, peak-to-trough drops, and recovery days for {sym}.",
+                ),
+            )
+
+    elif page_path == "/vix":
+        if args.get("view") == "threshold":
+            idx = "VXN" if str(args.get("index", "")).upper() == "VXN" else "VIX"
+            th = str(args.get("threshold", "")).strip()
+            th_ok = th if re.match(r"^\d+(\.\d{1,2})?$", th) else ""
+            if th_ok:
+                return (
+                    pick(f"{idx} ≥ {th_ok} 历史远期收益统计 - {brand}", f"{idx} ≥ {th_ok} 歷史遠期收益統計 - {brand}", f"{idx} ≥ {th_ok} Forward Returns - {brand}"),
+                    pick(
+                        f"统计 {idx} 达到 {th_ok} 后未来 1 天、1 月与 1 年的历史收益与胜率。",
+                        f"統計 {idx} 達到 {th_ok} 後未來 1 天、1 月與 1 年的歷史收益與勝率。",
+                        f"Historical 1-day, 1-month, and 1-year forward returns after {idx} reaches {th_ok}.",
+                    ),
+                )
+
+    elif page_path == "/exchange-loss":
+        held = _clean_share_symbol(args.get("held", ""))
+        target = _clean_share_symbol(args.get("target", ""))
+        if held and target and len(held) == 3 and len(target) == 3:
+            return (
+                pick(f"{held} → {target} 汇率损益分析 - {brand}", f"{held} → {target} 匯率損益分析 - {brand}", f"{held} to {target} FX Loss Analysis - {brand}"),
+                pick(
+                    f"查看 {held} 兑换 {target} 的历史汇率走势与持有期间汇兑损益测算。",
+                    f"查看 {held} 兌換 {target} 的歷史匯率走勢與持有期間匯兌損益試算。",
+                    f"Historical exchange rate trend and currency gain/loss analysis for {held} to {target}.",
+                ),
+            )
+
+    elif page_path == "/download":
+        sym = _clean_share_symbol(args.get("symbol", ""))
+        if sym:
+            return (
+                pick(f"{sym} 历史行情数据预览与下载 - {brand}", f"{sym} 歷史行情資料預覽與下載 - {brand}", f"{sym} Historical Data Download - {brand}"),
+                pick(
+                    f"预览并下载 {sym} 多周期原始及复权 OHLCV 历史行情数据。",
+                    f"預覽並下載 {sym} 多週期原始及復權 OHLCV 歷史行情資料。",
+                    f"Preview and download multi-timeframe raw or adjusted OHLCV data for {sym}.",
+                ),
+            )
+
+    elif page_path in ("/", "/heatmap"):
+        market_map = {
+            "stock": ("美股", "美股", "US Stocks"),
+            "cn_stock": ("A 股", "A 股", "A-Shares"),
+            "hk_stock": ("港股", "港股", "HK Stocks"),
+            "global_stock": ("全球热门股", "全球熱門股", "Global Stocks"),
+            "crypto": ("数字货币", "數位貨幣", "Crypto"),
+        }
+        market = market_map.get(str(args.get("market", "")).strip())
+        if market:
+            m_label = pick(*market)
+            return (
+                pick(f"{m_label} 市场行情热力图 - {brand}", f"{m_label} 市場行情熱力圖 - {brand}", f"{m_label} Market Heatmap - {brand}"),
+                pick(
+                    f"查看 {m_label} 实时涨跌幅、成交额分布与多周期表现热力图。",
+                    f"查看 {m_label} 即時漲跌幅、成交額分佈與多週期表現熱力圖。",
+                    f"Live returns, turnover distribution, and multi-period market heatmap for {m_label}.",
+                ),
+            )
+
+    return title, desc
+
+
 def serve_frontend_html(filename: str):
     lang = request_lang()
     locale = _load_locale(lang)
@@ -939,6 +1149,9 @@ def serve_frontend_html(filename: str):
         desc = _locale_value(locale, "seo.indexDescription", "")
         keywords = _locale_value(locale, "seo.indexKeywords", "")
         og_type = "website"
+
+    if filename == "price-change.html" and request.args:
+        title, desc = _apply_share_seo_overrides(page_path, lang, title, desc, request.args)
 
     html = re.sub(r"<title>.*?</title>", f"<title>{title}</title>", html, count=1, flags=re.S)
     html = _replace_meta_content(html, r'name="description"', desc)

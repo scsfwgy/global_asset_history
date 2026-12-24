@@ -3112,36 +3112,40 @@ _PERIOD_LABELS = {
 }
 
 
-def _period_start_ts(period: str) -> int:
-    """Return the UTC timestamp for the start of the given period."""
-    now = datetime.now(timezone.utc)
+def _market_timezone(market_type: Optional[str]):
+    """Return the primary exchange timezone for a market pool."""
+    if market_type in ("cn_stock", "hk_stock"):
+        return ZoneInfo("Asia/Shanghai")
+    if market_type == "stock":
+        return ZoneInfo("America/New_York")
+    return timezone.utc
+
+
+def _period_start_ts(period: str, market_type: Optional[str] = None) -> int:
+    """Return the UTC midnight timestamp for the market-local start date of the period."""
+    now = datetime.now(_market_timezone(market_type))
+    today = now.date()
     if period in TRAILING:
-        anchor = years_before(now.date(), TRAILING[period])
-        dt = datetime.combine(anchor, datetime.min.time(), tzinfo=timezone.utc)
+        anchor = years_before(today, TRAILING[period])
     elif period == "today":
-        dt = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        anchor = today
     elif period == "week":
-        # Monday of current week
-        weekday = now.weekday()  # 0=Monday
-        dt = (now - __import__("datetime").timedelta(days=weekday)).replace(
-            hour=0, minute=0, second=0, microsecond=0
-        )
+        anchor = today - timedelta(days=today.weekday())
     elif period == "month":
-        dt = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        anchor = today.replace(day=1)
     elif period == "quarter":
-        q_month = ((now.month - 1) // 3) * 3 + 1
-        dt = now.replace(month=q_month, day=1, hour=0, minute=0, second=0, microsecond=0)
+        q_month = ((today.month - 1) // 3) * 3 + 1
+        anchor = today.replace(month=q_month, day=1)
     elif period == "year":
-        dt = now.replace(month=1, day=1, hour=0, minute=0, second=0, microsecond=0)
+        anchor = today.replace(month=1, day=1)
     else:
-        # Default to month
-        dt = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-    return int(dt.timestamp())
+        anchor = today.replace(day=1)
+    return int(datetime.combine(anchor, datetime.min.time(), tzinfo=timezone.utc).timestamp())
 
 
-def _period_label(period: str) -> str:
-    """Return a human-readable label for the period."""
-    now = datetime.now(timezone.utc)
+def _period_label(period: str, market_type: Optional[str] = None) -> str:
+    """Return a human-readable label for the period in the market's local date."""
+    now = datetime.now(_market_timezone(market_type))
     if period in TRAILING:
         return period
     if period == "today":
@@ -3441,6 +3445,10 @@ def _yahoo_quote_batch(symbols: List[str]) -> List[dict]:
                     "trade_time": q.get("regularMarketTime"),
                     "exchange_timezone": q.get("exchangeTimezoneName"),
                     "market_state": q.get("marketState"),
+                    "pre_market_price": q.get("preMarketPrice"),
+                    "pre_market_change_pct": q.get("preMarketChangePercent"),
+                    "post_market_price": q.get("postMarketPrice"),
+                    "post_market_change_pct": q.get("postMarketChangePercent"),
                     "volume": q.get("regularMarketVolume"),
                     "market_cap": q.get("marketCap"),
                     "quote_type": q.get("quoteType"),
@@ -3647,13 +3655,34 @@ def _yahoo_home_quotes(symbols: list[str], _previous: dict) -> list[dict]:
         except (ValueError, ZoneInfoNotFoundError):
             exchange_zone = timezone.utc
         volume = quote_number(quote.get("volume"))
+        market_state = quote.get("market_state")
+        extended_session = None
+        extended_price = None
+        extended_change_pct = None
+        if market_state == "PRE":
+            pre_price = quote_number(quote.get("pre_market_price"))
+            pre_pct = quote_number(quote.get("pre_market_change_pct"))
+            if pre_price and pre_price > 0 and pre_pct is not None:
+                extended_session = "pre"
+                extended_price = pre_price
+                extended_change_pct = round(pre_pct, 2)
+        elif market_state in ("POST", "POSTPOST"):
+            post_price = quote_number(quote.get("post_market_price"))
+            post_pct = quote_number(quote.get("post_market_change_pct"))
+            if post_price and post_price > 0 and post_pct is not None:
+                extended_session = "post"
+                extended_price = post_price
+                extended_change_pct = round(post_pct, 2)
         result.append({
             **quote,
             "price": price,
             "change_pct": quote_number(quote.get("change_pct")),
             "trade_time": trade_time,
             "trade_date": datetime.fromtimestamp(trade_time, tz=exchange_zone).date().isoformat() if trade_time else None,
-            "market_closed": quote.get("market_state") not in (None, "REGULAR"),
+            "market_closed": market_state not in (None, "REGULAR"),
+            "extended_session": extended_session,
+            "extended_price": extended_price,
+            "extended_change_pct": extended_change_pct,
             "turnover": volume * price if volume else None,
         })
     return result
@@ -3718,7 +3747,7 @@ def _homepage_quote_map(entries: list[tuple[str, str]], force: bool) -> dict:
 
 
 def _home_quote_fields(quote: dict) -> dict:
-    return {
+    fields = {
         "price": quote.get("price"),
         "source": quote.get("source"),
         "quote_at": iso_time(quote["trade_time"]) if quote.get("trade_time") else None,
@@ -3727,6 +3756,11 @@ def _home_quote_fields(quote: dict) -> dict:
         "stale": bool(quote.get("stale")),
         "market_closed": bool(quote.get("market_closed")),
     }
+    if quote.get("extended_session") and quote.get("extended_change_pct") is not None:
+        fields["extended_session"] = quote["extended_session"]
+        fields["extended_price"] = quote.get("extended_price")
+        fields["extended_change_pct"] = quote["extended_change_pct"]
+    return fields
 
 
 def _home_change(quote: dict) -> float | None:
@@ -3931,7 +3965,7 @@ def fetch_heatmap_data(
                     "return_pct": float or None, "turnover": float or None,
                     "turnover_currency": str}]}
     """
-    start_ts = _period_start_ts(period)
+    start_ts = _period_start_ts(period, market_type)
     end_ts = int(time.time())
 
     # Build the full fetch list: user symbols + optional auto top-N watchlist
@@ -4043,6 +4077,7 @@ def fetch_heatmap_data(
             unique_entries, user_symbols_set, auto_syms,
             result_limit, include_market_cap, force_refresh,
         )
+        result["period_label"] = _period_label("today", market_type)
         result["market_type"] = market_type
         return result
 
@@ -4122,6 +4157,6 @@ def fetch_heatmap_data(
     return {
         "market_type": market_type,
         "period": period,
-        "period_label": _period_label(period),
+        "period_label": _period_label(period, market_type),
         "data": ordered,
     }

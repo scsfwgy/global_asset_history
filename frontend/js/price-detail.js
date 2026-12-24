@@ -1914,6 +1914,45 @@
       renderSummary(result);
       renderQuality(result);
       window.gahHolding({symbol: result.symbol || symbol, type: type, name: result.name || ""}, result.year);
+      if (typeof gahShare !== "undefined" && typeof gahShare.exportCard === "function") {
+        var detailActions = $("assetActions");
+        if (detailActions && !detailActions.querySelector("#pdExportCardBtn")) {
+          var pdExportBtn = document.createElement("button");
+          pdExportBtn.type = "button";
+          pdExportBtn.id = "pdExportCardBtn";
+          pdExportBtn.className = "research-btn";
+          pdExportBtn.textContent = __("share.exportCard");
+          pdExportBtn.onclick = function () {
+            var ov = result.overview || {};
+            var symCode = result.symbol || symbol;
+            var latestClose = ov.latest_close != null ? formatNumber(ov.latest_close, 2) : "—";
+            var ret1y = ov.return_1y != null ? Number(ov.return_1y) : null;
+            var cagr = ov.cagr != null ? Number(ov.cagr) : null;
+            var mdd = ov.max_drawdown != null ? Number(ov.max_drawdown) : null;
+            var metrics = [
+              { label: __("detail.latestClose"), value: latestClose, tone: "neutral" },
+            ];
+            if (ret1y !== null && Number.isFinite(ret1y)) {
+              metrics.push({ label: "1Y", value: (ret1y >= 0 ? "+" : "") + ret1y.toFixed(2) + "%", tone: ret1y >= 0 ? "positive" : "negative" });
+            }
+            if (cagr !== null && Number.isFinite(cagr)) {
+              metrics.push({ label: "CAGR", value: (cagr >= 0 ? "+" : "") + cagr.toFixed(2) + "%", tone: cagr >= 0 ? "positive" : "negative" });
+            }
+            if (mdd !== null && Number.isFinite(mdd)) {
+              metrics.push({ label: __("yearly.maxDrawdown"), value: mdd.toFixed(2) + "%", tone: "negative" });
+            }
+            gahShare.exportCard({
+              filename: symCode + "-detail.png",
+              badge: __("toolsNav.detail"),
+              title: symCode + (result.name ? " · " + result.name : ""),
+              subtitle: (ov.start_date || "") + (ov.end_date ? " ~ " + ov.end_date : ""),
+              metrics: metrics,
+              chartSvg: $("pdBarChart") ? $("pdBarChart").querySelector("svg") : null,
+            });
+          };
+          detailActions.append(pdExportBtn);
+        }
+      }
       renderFundamentals(result);
       renderBarChart(result);
       if (result.mode === "daily") {

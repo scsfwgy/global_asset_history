@@ -4052,7 +4052,10 @@ body:has(#hmPreview:modal) { overflow:hidden; }
     opacity: 1;
     transform: translate(-50%, 0);
 }
+.vix-badge-short { display: none; }
 @media(max-width:768px) {
+    .vix-badge-full { display: none; }
+    .vix-badge-short { display: inline; }
     .header-share-btn {
         width: 34px;
         padding: 0;
