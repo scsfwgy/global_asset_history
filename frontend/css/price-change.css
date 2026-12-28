@@ -4809,3 +4809,208 @@ body:has(#hmPreview:modal) { overflow:hidden; }
         margin-top: 4px;
     }
 }
+
+/* ── Portfolio Eval v2: Benchmark, Timeframe, Periodic, Allocation, Privacy & Methodology ── */
+.pe-bench-select {
+    width: 146px !important;
+}
+.pe-privacy-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--apple-text-secondary);
+    cursor: pointer;
+    margin-left: auto;
+    user-select: none;
+}
+.pe-privacy-toggle input {
+    accent-color: var(--apple-blue);
+    cursor: pointer;
+}
+.pe-range-pills {
+    display: inline-flex;
+    gap: 4px;
+    padding: 3px;
+    background: var(--apple-overlay);
+    border: 1px solid var(--apple-divider);
+    border-radius: var(--radius-md);
+}
+.pe-range-btn {
+    border: none;
+    background: transparent;
+    color: var(--apple-text-secondary);
+    font-size: 12px;
+    padding: 4px 10px;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    transition: background var(--transition-fast), color var(--transition-fast);
+}
+.pe-range-btn:hover {
+    color: var(--apple-text-primary);
+}
+.pe-range-btn.active {
+    background: var(--apple-surface-1);
+    color: var(--apple-text-primary);
+    font-weight: 600;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+}
+.pe-insights-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+}
+.pe-insight-card {
+    background: var(--apple-overlay-subtle);
+    border: 1px solid var(--apple-divider);
+    border-radius: var(--radius-lg);
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+.pe-insight-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+.pe-insight-controls {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+}
+.pe-mini-tabs {
+    display: inline-flex;
+    gap: 2px;
+    padding: 2px;
+    background: var(--apple-overlay);
+    border: 1px solid var(--apple-divider);
+    border-radius: var(--radius-sm);
+}
+.pe-mini-tab {
+    border: none;
+    background: transparent;
+    color: var(--apple-text-tertiary);
+    font-size: 11px;
+    padding: 3px 8px;
+    border-radius: 4px;
+    cursor: pointer;
+}
+.pe-mini-tab.active {
+    background: var(--apple-surface-1);
+    color: var(--apple-text-primary);
+    font-weight: 600;
+}
+.pe-periodic-wrap {
+    position: relative;
+    width: 100%;
+    flex: 1;
+}
+.pe-alloc-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.pe-alloc-bar {
+    display: flex;
+    height: 12px;
+    width: 100%;
+    border-radius: 999px;
+    overflow: hidden;
+    background: var(--apple-overlay-medium);
+    gap: 2px;
+}
+.pe-alloc-seg {
+    height: 100%;
+    min-width: 4px;
+}
+.pe-alloc-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 14px;
+    font-size: 12px;
+}
+.pe-alloc-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--apple-text-secondary);
+}
+.pe-alloc-swatch {
+    width: 9px;
+    height: 9px;
+    border-radius: 3px;
+    display: inline-block;
+}
+.pe-sub-divider {
+    height: 1px;
+    background: var(--apple-divider);
+    margin: 14px 0 12px;
+}
+.pe-sub-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--apple-text-primary);
+}
+.pe-fx-summary-pill {
+    font-size: 11px;
+    color: var(--apple-text-secondary);
+}
+.pe-contrib-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.pe-contrib-row {
+    display: grid;
+    grid-template-columns: 82px 1fr 112px;
+    align-items: center;
+    gap: 10px;
+    font-size: 12px;
+}
+.pe-contrib-sym {
+    font-weight: 600;
+    color: var(--apple-text-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.pe-contrib-track {
+    position: relative;
+    height: 8px;
+    background: var(--apple-overlay);
+    border-radius: 999px;
+    overflow: hidden;
+}
+.pe-contrib-fill {
+    height: 100%;
+    border-radius: 999px;
+}
+.pe-contrib-val {
+    text-align: right;
+    font-weight: 600;
+    white-space: nowrap;
+}
+.pe-methodology-note {
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--apple-text-tertiary);
+    background: var(--apple-overlay-subtle);
+    border: 1px solid var(--apple-divider);
+    border-radius: var(--radius-md);
+    padding: 10px 14px;
+}
+.pe-methodology-note strong {
+    color: var(--apple-text-secondary);
+}
+@media (max-width: 900px) {
+    .pe-insights-grid {
+        grid-template-columns: 1fr;
+    }
+    .pe-privacy-toggle {
+        margin-left: 0;
+    }
+}

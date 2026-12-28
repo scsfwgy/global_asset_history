@@ -44,6 +44,15 @@ def _mock_fetcher(symbol: str, asset_type: str) -> PriceSeries:
                 ("2024-01-05", 7.0),
             ],
         )
+    if symbol == "SPY":
+        return _make_series(
+            [
+                ("2024-01-02", 400.0),
+                ("2024-01-03", 410.0),
+                ("2024-01-04", 405.0),
+                ("2024-01-05", 440.0),
+            ],
+        )
     raise ValueError(f"unexpected symbol {symbol}")
 
 
@@ -175,6 +184,65 @@ def test_portfolio_eval_per_trade_end_date():
     aapl = next(h for h in result["holdings"] if h["symbol"] == "AAPL")
     assert aapl["is_closed"] is True
     assert aapl["realized_pnl_base"] == 70.0
+
+
+def test_portfolio_eval_benchmark_fx_attribution_and_periodic():
+    def _fx_moving_fetcher(symbol: str, asset_type: str) -> PriceSeries:
+        if symbol == "AAPL":
+            return _make_series(
+                [
+                    ("2024-01-02", 100.0),
+                    ("2024-02-01", 110.0),
+                ],
+            )
+        if symbol == "CNY=X":
+            # USD/CNY rises from 7.0 -> 7.5
+            return _make_series(
+                [
+                    ("2024-01-02", 7.0),
+                    ("2024-02-01", 7.5),
+                ],
+            )
+        if symbol == "SPY":
+            return _make_series(
+                [
+                    ("2024-01-02", 400.0),
+                    ("2024-02-01", 420.0),
+                ],
+            )
+        raise ValueError(f"unexpected symbol {symbol}")
+
+    result = evaluate_portfolio_history(
+        {
+            "base_currency": "CNY",
+            "benchmark": "SPY",
+            "trades": [
+                {
+                    "symbol": "AAPL",
+                    "asset_type": "stock",
+                    "side": "buy",
+                    "date": "2024-01-02",
+                    "quantity": 1,
+                }
+            ],
+        },
+        fetch_series_fn=_fx_moving_fetcher,
+    )
+    summary = result["summary"]
+    # Bought 100 USD @ 7.0 = 700 CNY; End 110 USD @ 7.5 = 825 CNY; Total PnL = 125 CNY
+    # Asset price PnL = (110 - 100) * 7.5 = 75 CNY
+    # FX PnL = 100 * (7.5 - 7.0) = 50 CNY
+    assert summary["total_pnl"] == 125.0
+    assert summary["price_pnl"] == 75.0
+    assert summary["fx_pnl"] == 50.0
+    assert summary["benchmark_symbol"] == "SPY"
+    assert summary["benchmark_return_pct"] == 5.0
+    assert summary["alpha_pct"] is not None
+    assert len(result["chart"]["benchmark_pct_series"]) == 2
+    assert len(result["periodic"]["monthly"]) == 2
+    assert len(result["periodic"]["yearly"]) == 1
+    assert result["allocation"]["by_market"][0]["key"] == "stock"
+    assert result["allocation"]["by_currency"][0]["key"] == "USD"
 
 
 def test_portfolio_eval_rejects_oversell():

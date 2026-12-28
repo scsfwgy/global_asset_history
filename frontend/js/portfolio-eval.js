@@ -22,6 +22,8 @@
         global_stock: '全球股票'
     };
 
+    const ALLOC_COLORS = ['#0071e3', '#30d158', '#ff9f0a', '#5ac8fa', '#bf5af2', '#ff453a', '#64d2ff'];
+
     const SAMPLE_TRADES = [
         { symbol: 'AAPL', name: '苹果', asset_type: 'stock', side: 'buy', date: '2024-01-15', end_date: '', mode: 'quantity', value: '10', price: '' },
         { symbol: '0700.HK', name: '腾讯控股', asset_type: 'hk_stock', side: 'buy', date: '2024-03-01', end_date: '', mode: 'quantity', value: '100', price: '' },
@@ -31,6 +33,11 @@
 
     let _lastResult = null;
     let _chartMode = 'value'; // 'value' | 'pnl' | 'return'
+    let _chartRange = 'all'; // '3m' | '6m' | 'ytd' | '1y' | 'all'
+    let _periodicGran = 'monthly'; // 'monthly' | 'yearly'
+    let _periodicMetric = 'return_pct'; // 'return_pct' | 'pnl'
+    let _allocDim = 'by_market'; // 'by_market' | 'by_currency'
+    let _privacyMode = false;
     let _activeSavedId = null;
 
     function escHtml(str) {
@@ -50,6 +57,12 @@
         });
     }
 
+    function fmtMoney(val, cur, signed, decimals) {
+        if (_privacyMode) return cur ? `**** ${cur}` : '****';
+        const sign = signed && val > 0 ? '+' : '';
+        return cur ? `${sign}${fmtNum(val, decimals)} ${cur}` : `${sign}${fmtNum(val, decimals)}`;
+    }
+
     function pnlClass(val) {
         if (val > 0) return 'bt-val-positive';
         if (val < 0) return 'bt-val-negative';
@@ -65,6 +78,17 @@
         } else {
             el.textContent = msg;
             el.style.display = 'block';
+        }
+    }
+
+    function flashStatus(msg) {
+        const el = document.getElementById('peStatusMsg');
+        if (!el) return;
+        el.textContent = msg;
+        if (msg) {
+            setTimeout(() => {
+                if (el.textContent === msg) el.textContent = '';
+            }, 3500);
         }
     }
 
@@ -93,11 +117,12 @@
             const state = {
                 name: (document.getElementById('pePortfolioName')?.value || '').trim(),
                 base_currency: document.getElementById('peBaseCurrency')?.value || 'CNY',
+                benchmark: document.getElementById('peBenchmark')?.value ?? 'SPY',
                 rows: readRawRows()
             };
             localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
         } catch (_) {
-            // ignore storage quota errors
+            // ignore storage errors
         }
     }
 
@@ -110,9 +135,64 @@
                 return parsed;
             }
         } catch (_) {
-            // ignore corrupted storage
+            // ignore
         }
         return null;
+    }
+
+    function encodeShareState() {
+        const rows = readRawRows().filter((r) => r.symbol);
+        const compact = {
+            c: document.getElementById('peBaseCurrency')?.value || 'CNY',
+            b: document.getElementById('peBenchmark')?.value || '',
+            n: (document.getElementById('pePortfolioName')?.value || '').trim(),
+            t: rows.map((r) => [
+                r.symbol,
+                r.asset_type,
+                r.side,
+                r.date,
+                r.end_date || '',
+                r.mode === 'amount' ? 'a' : 'q',
+                r.value,
+                r.price || '',
+                r.name && r.name !== r.symbol ? r.name : ''
+            ])
+        };
+        const json = JSON.stringify(compact);
+        const bytes = new TextEncoder().encode(json);
+        let bin = '';
+        bytes.forEach((b) => { bin += String.fromCharCode(b); });
+        return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    }
+
+    function decodeShareState(encoded) {
+        if (!encoded) return null;
+        try {
+            const padded = encoded.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((encoded.length + 3) % 4);
+            const bin = atob(padded);
+            const bytes = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+            const obj = JSON.parse(new TextDecoder().decode(bytes));
+            if (!obj || !Array.isArray(obj.t) || !obj.t.length) return null;
+            return {
+                base_currency: obj.c || 'CNY',
+                benchmark: obj.b != null ? obj.b : 'SPY',
+                name: obj.n || '',
+                rows: obj.t.map((arr) => ({
+                    symbol: arr[0] || '',
+                    asset_type: arr[1] || 'stock',
+                    side: arr[2] || 'buy',
+                    date: arr[3] || '2024-01-02',
+                    end_date: arr[4] || '',
+                    mode: arr[5] === 'a' ? 'amount' : 'quantity',
+                    value: arr[6] != null ? String(arr[6]) : '',
+                    price: arr[7] != null ? String(arr[7]) : '',
+                    name: arr[8] || arr[0] || ''
+                }))
+            };
+        } catch (_) {
+            return null;
+        }
     }
 
     function loadSavedPortfolios() {
@@ -130,7 +210,7 @@
         try {
             localStorage.setItem(HISTORY_KEY, JSON.stringify(list.slice(0, MAX_SAVED_PORTFOLIOS)));
         } catch (_) {
-            // ignore storage errors
+            // ignore
         }
     }
 
@@ -148,7 +228,7 @@
         return syms.length <= 3 ? syms.join(' + ') : `${syms.slice(0, 3).join(' + ')} 等${syms.length}只`;
     }
 
-    function portfolioSignature(name, baseCurrency, rows) {
+    function portfolioSignature(name, baseCurrency, benchmark, rows) {
         const cleanRows = rows
             .filter((r) => (r.symbol || '').trim())
             .map((r) => [
@@ -161,16 +241,17 @@
                 String(r.value || ''),
                 String(r.price || '')
             ]);
-        return JSON.stringify({ name: (name || '').trim(), baseCurrency, rows: cleanRows });
+        return JSON.stringify({ name: (name || '').trim(), baseCurrency, benchmark: benchmark || '', rows: cleanRows });
     }
 
-    function upsertSavedPortfolio(summary, forceNewName) {
+    function upsertSavedPortfolio(summary) {
         const rows = readRawRows().filter((r) => r.symbol);
         if (!rows.length) return;
         const baseCurrency = document.getElementById('peBaseCurrency')?.value || 'CNY';
+        const benchmark = document.getElementById('peBenchmark')?.value || '';
         const customName = (document.getElementById('pePortfolioName')?.value || '').trim();
-        const displayName = forceNewName || customName || buildDefaultPortfolioName(rows);
-        const sig = portfolioSignature(displayName, baseCurrency, rows);
+        const displayName = customName || buildDefaultPortfolioName(rows);
+        const sig = portfolioSignature(displayName, baseCurrency, benchmark, rows);
 
         const list = loadSavedPortfolios();
         const existingIdx = list.findIndex((item) => item.sig === sig);
@@ -179,15 +260,14 @@
             sig: sig,
             name: displayName,
             base_currency: baseCurrency,
+            benchmark: benchmark,
             rows: rows,
             trade_count: rows.length,
             total_return_pct: summary ? summary.total_return_pct : (existingIdx >= 0 ? list[existingIdx].total_return_pct : null),
             saved_at: new Date().toISOString()
         };
 
-        if (existingIdx >= 0) {
-            list.splice(existingIdx, 1);
-        }
+        if (existingIdx >= 0) list.splice(existingIdx, 1);
         list.unshift(entry);
         _activeSavedId = entry.id;
         persistSavedPortfolios(list);
@@ -198,11 +278,7 @@
         if (!iso) return '';
         try {
             const d = new Date(iso);
-            const mm = String(d.getMonth() + 1).padStart(2, '0');
-            const dd = String(d.getDate()).padStart(2, '0');
-            const hh = String(d.getHours()).padStart(2, '0');
-            const mi = String(d.getMinutes()).padStart(2, '0');
-            return `${mm}-${dd} ${hh}:${mi}`;
+            return `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
         } catch (_) {
             return '';
         }
@@ -245,8 +321,10 @@
             const activate = () => {
                 _activeSavedId = item.id;
                 const curSel = document.getElementById('peBaseCurrency');
+                const benchSel = document.getElementById('peBenchmark');
                 const nameInput = document.getElementById('pePortfolioName');
                 if (curSel && item.base_currency) curSel.value = item.base_currency;
+                if (benchSel && item.benchmark != null) benchSel.value = item.benchmark;
                 if (nameInput) nameInput.value = item.name || '';
                 populateRows(item.rows);
                 saveLocalState();
@@ -264,7 +342,6 @@
                     activate();
                 }
             });
-
             chip.querySelector('.pe-saved-del')?.addEventListener('click', (e) => {
                 e.stopPropagation();
                 const updated = loadSavedPortfolios().filter((x) => x.id !== item.id);
@@ -272,7 +349,6 @@
                 persistSavedPortfolios(updated);
                 renderSavedPortfolios();
             });
-
             listEl.appendChild(chip);
         });
     }
@@ -303,7 +379,7 @@
                     if (collected.length >= 8) return collected;
                 }
             } catch (_) {
-                // ignore individual market search errors
+                // ignore
             }
         }
         return collected;
@@ -447,16 +523,12 @@
         const modeSel = tr.querySelector('.pe-val-mode');
         const valInput = tr.querySelector('.pe-val');
         modeSel?.addEventListener('change', () => {
-            if (valInput) {
-                valInput.placeholder = modeSel.value === 'amount' ? '输入金额' : '输入数量';
-            }
+            if (valInput) valInput.placeholder = modeSel.value === 'amount' ? '输入金额' : '输入数量';
             saveLocalState();
         });
 
         tr.querySelectorAll('input, select').forEach((el) => {
-            if (!el.classList.contains('pe-symbol')) {
-                el.addEventListener('change', saveLocalState);
-            }
+            if (!el.classList.contains('pe-symbol')) el.addEventListener('change', saveLocalState);
         });
 
         tr.querySelector('.pe-dup-btn')?.addEventListener('click', () => {
@@ -500,48 +572,54 @@
                 side: r.side,
                 date: r.date
             };
-            if (r.side === 'buy' && r.end_date) {
-                item.end_date = r.end_date;
-            }
-            if (r.value !== '') {
-                item[r.mode === 'amount' ? 'amount' : 'quantity'] = Number(r.value);
-            }
-            if (r.price !== '') {
-                item.price = Number(r.price);
-            }
+            if (r.side === 'buy' && r.end_date) item.end_date = r.end_date;
+            if (r.value !== '') item[r.mode === 'amount' ? 'amount' : 'quantity'] = Number(r.value);
+            if (r.price !== '') item.price = Number(r.price);
             trades.push(item);
         });
         return trades;
+    }
+
+    function computeRangeStartIdx(dates) {
+        if (!dates || dates.length <= 1 || _chartRange === 'all') return 0;
+        const endDate = new Date(dates[dates.length - 1] + 'T00:00:00Z');
+        let cutoff = new Date(endDate);
+        if (_chartRange === '3m') cutoff.setUTCMonth(cutoff.getUTCMonth() - 3);
+        else if (_chartRange === '6m') cutoff.setUTCMonth(cutoff.getUTCMonth() - 6);
+        else if (_chartRange === '1y') cutoff.setUTCFullYear(cutoff.getUTCFullYear() - 1);
+        else if (_chartRange === 'ytd') cutoff = new Date(Date.UTC(endDate.getUTCFullYear(), 0, 1));
+        const cutStr = cutoff.toISOString().slice(0, 10);
+        const idx = dates.findIndex((d) => d >= cutStr);
+        return idx >= 0 ? idx : 0;
     }
 
     function renderSummary(summary) {
         const container = document.getElementById('peSummaryCards');
         if (!container) return;
         const cur = summary.base_currency;
-        const pnlSign = summary.total_pnl > 0 ? '+' : '';
         const retSign = summary.total_return_pct > 0 ? '+' : '';
         const twrSign = summary.twr_return_pct > 0 ? '+' : '';
-        const xirrText = summary.xirr_pct == null
-            ? '--'
-            : `${summary.xirr_pct > 0 ? '+' : ''}${fmtNum(summary.xirr_pct)}%`;
+        const xirrText = summary.xirr_pct == null ? '--' : `${summary.xirr_pct > 0 ? '+' : ''}${fmtNum(summary.xirr_pct)}%`;
         const xirrCls = summary.xirr_pct == null ? '' : pnlClass(summary.xirr_pct);
 
         const cards = [
             {
                 label: '当前总市值',
-                value: `${fmtNum(summary.current_value)} ${cur}`,
+                value: fmtMoney(summary.current_value, cur, false, 2),
                 note: `区间 ${summary.start_date} ~ ${summary.end_date}`
             },
             {
                 label: '累计净投入',
-                value: `${fmtNum(summary.net_invested)} ${cur}`,
-                note: `买入 ${fmtNum(summary.total_bought, 0)} · 卖出 ${fmtNum(summary.total_sold, 0)}`
+                value: fmtMoney(summary.net_invested, cur, false, 2),
+                note: _privacyMode ? `共 ${summary.trade_count} 笔交易` : `买入 ${fmtNum(summary.total_bought, 0)} · 卖出 ${fmtNum(summary.total_sold, 0)}`
             },
             {
                 label: '总收益',
-                value: `${pnlSign}${fmtNum(summary.total_pnl)} ${cur}`,
+                value: fmtMoney(summary.total_pnl, cur, true, 2),
                 cls: pnlClass(summary.total_pnl),
-                note: `已实现 ${summary.realized_pnl >= 0 ? '+' : ''}${fmtNum(summary.realized_pnl, 0)} · 浮盈 ${summary.unrealized_pnl >= 0 ? '+' : ''}${fmtNum(summary.unrealized_pnl, 0)}`
+                note: _privacyMode
+                    ? '已开启脱敏隐藏金额'
+                    : `标的 ${summary.price_pnl >= 0 ? '+' : ''}${fmtNum(summary.price_pnl, 0)} · 汇率 ${summary.fx_pnl >= 0 ? '+' : ''}${fmtNum(summary.fx_pnl, 0)}`
             },
             {
                 label: '总收益率',
@@ -559,9 +637,20 @@
                 label: '最大回撤',
                 value: `${fmtNum(summary.max_drawdown_pct)}%`,
                 cls: summary.max_drawdown_pct < 0 ? 'bt-val-negative' : '',
-                note: `共 ${summary.trade_count} 笔成交 · 剔除出入金影响`
+                note: '基于 TWR 净值 · 剔除出入金影响'
             }
         ];
+
+        if (summary.benchmark_symbol && summary.alpha_pct != null) {
+            const aSign = summary.alpha_pct > 0 ? '+' : '';
+            const bSign = summary.benchmark_return_pct > 0 ? '+' : '';
+            cards.push({
+                label: `超额收益 (vs ${summary.benchmark_symbol})`,
+                value: `${aSign}${fmtNum(summary.alpha_pct)}%`,
+                cls: pnlClass(summary.alpha_pct),
+                note: `同期 ${summary.benchmark_label || summary.benchmark_symbol} ${bSign}${fmtNum(summary.benchmark_return_pct)}%`
+            });
+        }
 
         container.innerHTML = cards.map((c) => `
             <div class="pc-bt-summary-item">
@@ -577,27 +666,50 @@
         const legend = document.getElementById('peChartLegend');
         if (!container || !result || !result.chart || !result.chart.dates || !result.chart.dates.length) return;
 
-        const chart = result.chart;
-        const baseCurrency = result.summary.base_currency;
-        const dates = chart.dates;
-        const n = dates.length;
+        const fullChart = result.chart;
+        const startIdx = computeRangeStartIdx(fullChart.dates);
+        const dates = fullChart.dates.slice(startIdx);
+        const portVals = fullChart.portfolio_values.slice(startIdx);
+        const netInv = fullChart.net_invested_series.slice(startIdx);
+        const pnlVals = fullChart.pnl_series.slice(startIdx);
+        const retVals = fullChart.return_pct_series.slice(startIdx);
 
-        let primarySeries = chart.portfolio_values;
-        let secondarySeries = chart.net_invested_series;
+        // Re-base TWR and Benchmark to 0% at the start of the selected timeframe slice
+        const rawTwr = (fullChart.twr_pct_series || []).slice(startIdx);
+        const twrBase = rawTwr.length ? (1 + rawTwr[0] / 100) : 1;
+        const twrVals = rawTwr.map((v) => Number((((1 + v / 100) / (twrBase || 1) - 1) * 100).toFixed(2)));
+
+        let benchVals = null;
+        if (fullChart.benchmark_pct_series && fullChart.benchmark_pct_series.length === fullChart.dates.length) {
+            const rawB = fullChart.benchmark_pct_series.slice(startIdx);
+            const bBase = rawB.length ? (1 + rawB[0] / 100) : 1;
+            benchVals = rawB.map((v) => Number((((1 + v / 100) / (bBase || 1) - 1) * 100).toFixed(2)));
+        }
+
+        const baseCurrency = result.summary.base_currency;
+        const n = dates.length;
+        if (!n) return;
+
+        let primarySeries = portVals;
+        let secondarySeries = netInv;
+        let tertiarySeries = null;
         let primaryLabel = `总资产 (${baseCurrency})`;
         let secondaryLabel = `累计净投入 (${baseCurrency})`;
+        let tertiaryLabel = '';
         let primaryColor = 'var(--apple-blue, #0071e3)';
 
         if (_chartMode === 'pnl') {
-            primarySeries = chart.pnl_series;
+            primarySeries = pnlVals;
             secondarySeries = null;
             primaryLabel = `累计收益额 (${baseCurrency})`;
-            primaryColor = result.summary.total_pnl >= 0 ? 'var(--data-positive, #30d158)' : 'var(--data-negative, #ff453a)';
+            primaryColor = pnlVals[n - 1] >= 0 ? 'var(--data-positive, #30d158)' : 'var(--data-negative, #ff453a)';
         } else if (_chartMode === 'return') {
-            primarySeries = chart.return_pct_series;
-            secondarySeries = chart.twr_pct_series;
-            primaryLabel = '净投入收益率 (%)';
-            secondaryLabel = '时间加权收益率 TWR (%)';
+            primarySeries = twrVals;
+            secondarySeries = retVals;
+            tertiarySeries = benchVals;
+            primaryLabel = '时间加权收益率 TWR (%)';
+            secondaryLabel = '净投入收益率 (%)';
+            tertiaryLabel = result.summary.benchmark_label || result.summary.benchmark_symbol || '基准指数';
             primaryColor = 'var(--apple-accent-teal, #5ac8fa)';
         }
 
@@ -605,6 +717,11 @@
             let html = `<span class="pe-legend-item"><span class="pe-legend-dot" style="background:${primaryColor};"></span>${escHtml(primaryLabel)}</span>`;
             if (secondarySeries) {
                 html += `<span class="pe-legend-item"><span class="pe-legend-dot is-dashed"></span>${escHtml(secondaryLabel)}</span>`;
+            }
+            if (tertiarySeries) {
+                const sliceAlpha = Number((twrVals[n - 1] - tertiarySeries[n - 1]).toFixed(2));
+                const alphaTag = ` (区间 Alpha ${sliceAlpha >= 0 ? '+' : ''}${fmtNum(sliceAlpha)}%)`;
+                html += `<span class="pe-legend-item"><span class="pe-legend-dot" style="background:var(--apple-accent-warm, #ff9f0a);"></span>${escHtml(tertiaryLabel + alphaTag)}</span>`;
             }
             html += `<span class="pe-legend-item"><span style="color:var(--data-positive);">●</span>买入</span>`;
             html += `<span class="pe-legend-item"><span style="color:var(--data-negative);">●</span>卖出</span>`;
@@ -617,13 +734,16 @@
         const innerW = w - pad.left - pad.right;
         const innerH = h - pad.top - pad.bottom;
 
-        const combined = secondarySeries ? primarySeries.concat(secondarySeries) : primarySeries.slice();
+        let combined = primarySeries.slice();
+        if (secondarySeries) combined = combined.concat(secondarySeries);
+        if (tertiarySeries) combined = combined.concat(tertiarySeries);
         if (_chartMode !== 'value') combined.push(0);
+
         let minV = Math.min(...combined);
         let maxV = Math.max(...combined);
         if (minV === maxV) {
-            minV = minV - 1;
-            maxV = maxV + 1;
+            minV -= 1;
+            maxV += 1;
         } else {
             const margin = (maxV - minV) * 0.08;
             minV -= margin;
@@ -634,13 +754,10 @@
         const xFor = (i) => pad.left + (n === 1 ? innerW / 2 : (i / (n - 1)) * innerW);
         const yFor = (v) => pad.top + innerH - ((v - minV) / range) * innerH;
 
-        const primaryPath = primarySeries
-            .map((v, i) => `${i === 0 ? 'M' : 'L'}${xFor(i).toFixed(1)},${yFor(v).toFixed(1)}`)
-            .join(' ');
-
-        const secondaryPath = secondarySeries
-            ? secondarySeries.map((v, i) => `${i === 0 ? 'M' : 'L'}${xFor(i).toFixed(1)},${yFor(v).toFixed(1)}`).join(' ')
-            : '';
+        const toPath = (arr) => arr.map((v, i) => `${i === 0 ? 'M' : 'L'}${xFor(i).toFixed(1)},${yFor(v).toFixed(1)}`).join(' ');
+        const primaryPath = toPath(primarySeries);
+        const secondaryPath = secondarySeries ? toPath(secondarySeries) : '';
+        const tertiaryPath = tertiarySeries ? toPath(tertiarySeries) : '';
 
         const zeroLine = (_chartMode !== 'value' && minV < 0 && maxV > 0)
             ? `<line x1="${pad.left}" y1="${yFor(0).toFixed(1)}" x2="${w - pad.right}" y2="${yFor(0).toFixed(1)}" stroke="var(--apple-chart-guide)" stroke-width="1.2"/>`
@@ -649,7 +766,9 @@
         const yTicks = [0, 0.25, 0.5, 0.75, 1].map((r) => {
             const val = minV + r * range;
             const y = yFor(val);
-            const label = _chartMode === 'return' ? `${fmtNum(val, 1)}%` : fmtNum(val, 0);
+            const label = _chartMode === 'return'
+                ? `${fmtNum(val, 1)}%`
+                : (_privacyMode ? '****' : fmtNum(val, 0));
             return `
                 <line x1="${pad.left}" y1="${y.toFixed(1)}" x2="${w - pad.right}" y2="${y.toFixed(1)}" stroke="var(--apple-chart-grid)" stroke-dasharray="3,3"/>
                 <text x="${pad.left - 10}" y="${(y + 4).toFixed(1)}" text-anchor="end" font-size="11" fill="var(--apple-chart-text-dim)">${escHtml(label)}</text>
@@ -686,7 +805,8 @@
             <svg class="pe-chart-svg" viewBox="0 0 ${w} ${h}" role="img" aria-label="Portfolio performance chart">
                 ${yTicks}
                 ${zeroLine}
-                ${secondaryPath ? `<path d="${secondaryPath}" fill="none" stroke="var(--apple-chart-invested)" stroke-width="1.8" stroke-dasharray="5,4"/>` : ''}
+                ${secondaryPath ? `<path d="${secondaryPath}" fill="none" stroke="var(--apple-chart-invested)" stroke-width="1.6" stroke-dasharray="5,4"/>` : ''}
+                ${tertiaryPath ? `<path d="${tertiaryPath}" fill="none" stroke="var(--apple-accent-warm, #ff9f0a)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>` : ''}
                 <path d="${primaryPath}" fill="none" stroke="${primaryColor}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>
                 ${tradeMarkers}
                 ${xLabels}
@@ -719,32 +839,34 @@
             xdot.style.display = 'block';
 
             const d = dates[idx];
-            const val = chart.portfolio_values[idx];
-            const inv = chart.net_invested_series[idx];
-            const pnl = chart.pnl_series[idx];
-            const ret = chart.return_pct_series[idx];
-            const twr = chart.twr_pct_series ? chart.twr_pct_series[idx] : null;
+            const val = portVals[idx];
+            const inv = netInv[idx];
+            const pnl = pnlVals[idx];
+            const ret = retVals[idx];
+            const twr = twrVals[idx];
+            const bVal = benchVals ? benchVals[idx] : null;
             const dayTrades = tradesByDate[d] || [];
 
             const tradesHtml = dayTrades.length
                 ? `<div class="pe-tt-trades">${dayTrades.map((t) =>
-                    `<div style="color:${t.side === 'buy' ? 'var(--data-positive)' : 'var(--data-negative)'};">${t.side === 'buy' ? '买入' : (t.price_source === 'auto_close' ? '到期结清' : '卖出')} ${escHtml(t.symbol)} × ${fmtNum(t.quantity, 4)} @ ${fmtNum(t.price, 2)} ${escHtml(t.currency)}</div>`
+                    `<div style="color:${t.side === 'buy' ? 'var(--data-positive)' : 'var(--data-negative)'};">${t.side === 'buy' ? '买入' : (t.price_source === 'auto_close' ? '到期结清' : '卖出')} ${escHtml(t.symbol)} × ${_privacyMode ? '***' : fmtNum(t.quantity, 4)} @ ${fmtNum(t.price, 2)} ${escHtml(t.currency)}</div>`
                 ).join('')}</div>`
                 : '';
 
             tooltip.innerHTML = `
                 <div class="pe-tt-date">${escHtml(d)}</div>
-                <div class="pe-tt-row"><span class="pe-tt-label">总资产</span><strong>${fmtNum(val)} ${escHtml(baseCurrency)}</strong></div>
-                <div class="pe-tt-row"><span class="pe-tt-label">净投入</span><span>${fmtNum(inv)} ${escHtml(baseCurrency)}</span></div>
-                <div class="pe-tt-row"><span class="pe-tt-label">累计收益</span><span class="${pnlClass(pnl)}">${pnl > 0 ? '+' : ''}${fmtNum(pnl)} ${escHtml(baseCurrency)}</span></div>
-                <div class="pe-tt-row"><span class="pe-tt-label">收益率</span><span class="${pnlClass(ret)}">${ret > 0 ? '+' : ''}${fmtNum(ret)}%</span></div>
-                ${twr != null ? `<div class="pe-tt-row"><span class="pe-tt-label">TWR 净值</span><span class="${pnlClass(twr)}">${twr > 0 ? '+' : ''}${fmtNum(twr)}%</span></div>` : ''}
+                <div class="pe-tt-row"><span class="pe-tt-label">总资产</span><strong>${escHtml(fmtMoney(val, baseCurrency, false, 2))}</strong></div>
+                <div class="pe-tt-row"><span class="pe-tt-label">净投入</span><span>${escHtml(fmtMoney(inv, baseCurrency, false, 2))}</span></div>
+                <div class="pe-tt-row"><span class="pe-tt-label">累计收益</span><span class="${pnlClass(pnl)}">${escHtml(fmtMoney(pnl, baseCurrency, true, 2))}</span></div>
+                <div class="pe-tt-row"><span class="pe-tt-label">净投入收益</span><span class="${pnlClass(ret)}">${ret > 0 ? '+' : ''}${fmtNum(ret)}%</span></div>
+                <div class="pe-tt-row"><span class="pe-tt-label">TWR 净值</span><span class="${pnlClass(twr)}">${twr > 0 ? '+' : ''}${fmtNum(twr)}%</span></div>
+                ${bVal != null ? `<div class="pe-tt-row"><span class="pe-tt-label">${escHtml(result.summary.benchmark_symbol || '基准')}</span><span style="color:var(--apple-accent-warm);">${bVal > 0 ? '+' : ''}${fmtNum(bVal)}%</span></div>` : ''}
                 ${tradesHtml}
             `;
             tooltip.style.display = 'block';
 
             const pxLeft = (cx / w) * rect.width;
-            const ttW = tooltip.offsetWidth || 200;
+            const ttW = tooltip.offsetWidth || 205;
             const leftPos = pxLeft + 14 + ttW > rect.width ? Math.max(8, pxLeft - ttW - 14) : pxLeft + 14;
             tooltip.style.left = `${leftPos}px`;
             tooltip.style.top = '12px';
@@ -764,6 +886,141 @@
         hoverLayer.addEventListener('touchend', handleLeave);
     }
 
+    function renderPeriodicChart(result) {
+        const container = document.getElementById('pePeriodicChart');
+        if (!container || !result || !result.periodic) return;
+        const rows = result.periodic[_periodicGran] || [];
+        if (!rows.length) {
+            container.innerHTML = '<div style="font-size:12px;color:var(--apple-text-tertiary);padding:24px 0;text-align:center;">暂无周期数据</div>';
+            return;
+        }
+
+        const isPct = _periodicMetric === 'return_pct';
+        const cur = result.summary.base_currency;
+        const vals = rows.map((r) => (isPct ? r.return_pct : r.pnl));
+        const maxAbs = Math.max(1, ...vals.map((v) => Math.abs(v)));
+
+        const w = 520;
+        const h = 210;
+        const pad = { top: 18, right: 14, bottom: 32, left: 56 };
+        const innerW = w - pad.left - pad.right;
+        const innerH = h - pad.top - pad.bottom;
+
+        const hasPos = vals.some((v) => v > 0);
+        const hasNeg = vals.some((v) => v < 0);
+        const minV = hasNeg ? -maxAbs * 1.15 : 0;
+        const maxV = hasPos ? maxAbs * 1.15 : 0;
+        const span = (maxV - minV) || 1;
+        const yFor = (v) => pad.top + innerH - ((v - minV) / span) * innerH;
+        const zeroY = yFor(0);
+
+        const step = innerW / rows.length;
+        const barW = Math.max(4, Math.min(34, step * 0.65));
+
+        const yTicks = Array.from(new Set([minV, 0, maxV])).map((v) => {
+            const y = yFor(v);
+            const label = isPct ? `${fmtNum(v, 0)}%` : (_privacyMode ? '****' : fmtNum(v, 0));
+            return `
+                <line x1="${pad.left}" y1="${y.toFixed(1)}" x2="${w - pad.right}" y2="${y.toFixed(1)}" stroke="${v === 0 ? 'var(--apple-chart-guide)' : 'var(--apple-chart-grid)'}" ${v === 0 ? '' : 'stroke-dasharray="3,3"'}/>
+                <text x="${pad.left - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" font-size="10" fill="var(--apple-chart-text-dim)">${escHtml(label)}</text>
+            `;
+        }).join('');
+
+        const labelEvery = rows.length > 14 ? Math.ceil(rows.length / 7) : (rows.length > 8 ? 2 : 1);
+        const bars = rows.map((r, i) => {
+            const v = vals[i];
+            const x = pad.left + i * step + (step - barW) / 2;
+            const y = v >= 0 ? yFor(v) : zeroY;
+            const bh = Math.max(2, Math.abs(yFor(v) - zeroY));
+            const fill = v >= 0 ? 'var(--data-positive, #30d158)' : 'var(--data-negative, #ff453a)';
+            const showLabel = i === 0 || i === rows.length - 1 || i % labelEvery === 0;
+            const shortLbl = _periodicGran === 'monthly' && rows.length > 10 ? r.period.slice(2) : r.period;
+            return `
+                <rect class="pe-pbar" data-idx="${i}" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" rx="2" fill="${fill}" opacity="0.88" style="cursor:pointer;"/>
+                ${showLabel ? `<text x="${(x + barW / 2).toFixed(1)}" y="${h - 10}" text-anchor="middle" font-size="10" fill="var(--apple-chart-text-dim)">${escHtml(shortLbl)}</text>` : ''}
+            `;
+        }).join('');
+
+        container.innerHTML = `
+            <svg viewBox="0 0 ${w} ${h}" style="width:100%;height:auto;display:block;">
+                ${yTicks}
+                ${bars}
+            </svg>
+            <div class="pe-chart-tooltip" id="pePeriodicTooltip"></div>
+        `;
+
+        const tt = container.querySelector('#pePeriodicTooltip');
+        container.querySelectorAll('.pe-pbar').forEach((bar) => {
+            bar.addEventListener('mouseenter', () => {
+                const r = rows[Number(bar.dataset.idx)];
+                if (!r || !tt) return;
+                bar.setAttribute('opacity', '1');
+                tt.innerHTML = `
+                    <div class="pe-tt-date">${escHtml(r.period)}</div>
+                    <div class="pe-tt-row"><span class="pe-tt-label">当期收益率</span><span class="${pnlClass(r.return_pct)}">${r.return_pct > 0 ? '+' : ''}${fmtNum(r.return_pct)}%</span></div>
+                    <div class="pe-tt-row"><span class="pe-tt-label">当期盈亏</span><span class="${pnlClass(r.pnl)}">${escHtml(fmtMoney(r.pnl, cur, true, 2))}</span></div>
+                `;
+                tt.style.display = 'block';
+                tt.style.right = '10px';
+                tt.style.top = '8px';
+            });
+            bar.addEventListener('mouseleave', () => {
+                bar.setAttribute('opacity', '0.88');
+                if (tt) tt.style.display = 'none';
+            });
+        });
+    }
+
+    function renderAllocationAndContrib(result) {
+        const allocWrap = document.getElementById('peAllocationWrap');
+        const contribWrap = document.getElementById('peContribWrap');
+        const fxPill = document.getElementById('peFxSummaryPill');
+        const cur = result.summary.base_currency;
+
+        if (allocWrap) {
+            const items = (result.allocation && result.allocation[_allocDim]) || [];
+            if (!items.length) {
+                allocWrap.innerHTML = '<div style="font-size:12px;color:var(--apple-text-tertiary);">当前无持仓（已全部清仓）</div>';
+            } else {
+                const segs = items.map((it, i) =>
+                    `<div class="pe-alloc-seg" style="width:${it.weight_pct}%;background:${ALLOC_COLORS[i % ALLOC_COLORS.length]};" title="${escHtml(TYPE_LABELS[it.key] || it.key)} ${fmtNum(it.weight_pct, 1)}%"></div>`
+                ).join('');
+                const legends = items.map((it, i) => {
+                    const label = _allocDim === 'by_market' ? (TYPE_LABELS[it.key] || it.key) : it.key;
+                    return `<span class="pe-alloc-item"><span class="pe-alloc-swatch" style="background:${ALLOC_COLORS[i % ALLOC_COLORS.length]};"></span><strong>${escHtml(label)}</strong> ${fmtNum(it.weight_pct, 1)}%${_privacyMode ? '' : ` (${fmtNum(it.value, 0)} ${escHtml(cur)})`}</span>`;
+                }).join('');
+                allocWrap.innerHTML = `<div class="pe-alloc-bar">${segs}</div><div class="pe-alloc-legend">${legends}</div>`;
+            }
+        }
+
+        if (fxPill) {
+            const p = result.summary.price_pnl || 0;
+            const f = result.summary.fx_pnl || 0;
+            fxPill.innerHTML = _privacyMode
+                ? '金额已脱敏'
+                : `标的 <span class="${pnlClass(p)}">${p >= 0 ? '+' : ''}${fmtNum(p, 0)}</span> · 汇率 <span class="${pnlClass(f)}">${f >= 0 ? '+' : ''}${fmtNum(f, 0)}</span> ${escHtml(cur)}`;
+        }
+
+        if (contribWrap) {
+            const sorted = (result.holdings || []).slice().sort((a, b) => b.total_pnl_base - a.total_pnl_base);
+            const maxAbs = Math.max(1, ...sorted.map((h) => Math.abs(h.total_pnl_base)));
+            contribWrap.innerHTML = sorted.map((h) => {
+                const pctW = Math.max(4, Math.min(100, (Math.abs(h.total_pnl_base) / maxAbs) * 100));
+                const color = h.total_pnl_base >= 0 ? 'var(--data-positive, #30d158)' : 'var(--data-negative, #ff453a)';
+                const valTxt = _privacyMode
+                    ? `${h.return_pct > 0 ? '+' : ''}${fmtNum(h.return_pct, 1)}%`
+                    : `${h.total_pnl_base > 0 ? '+' : ''}${fmtNum(h.total_pnl_base, 0)} ${cur}`;
+                return `
+                    <div class="pe-contrib-row">
+                        <span class="pe-contrib-sym" title="${escHtml(h.name || h.symbol)}">${escHtml(h.symbol)}</span>
+                        <div class="pe-contrib-track"><div class="pe-contrib-fill" style="width:${pctW.toFixed(1)}%;background:${color};"></div></div>
+                        <span class="pe-contrib-val ${pnlClass(h.total_pnl_base)}">${escHtml(valTxt)}</span>
+                    </div>
+                `;
+            }).join('');
+        }
+    }
+
     function renderHoldings(holdings, baseCurrency) {
         const tbody = document.getElementById('peHoldingsBody');
         const countEl = document.getElementById('peHoldingsCount');
@@ -778,11 +1035,10 @@
 
         tbody.innerHTML = holdings.map((h) => {
             const totalCls = pnlClass(h.total_pnl_base);
+            const priceCls = pnlClass(h.price_pnl_base);
+            const fxCls = pnlClass(h.fx_pnl_base);
             const realCls = pnlClass(h.realized_pnl_base);
-            const unrealCls = pnlClass(h.unrealized_pnl_base);
             const sign = h.total_pnl_base > 0 ? '+' : '';
-            const rSign = h.realized_pnl_base > 0 ? '+' : '';
-            const uSign = h.unrealized_pnl_base > 0 ? '+' : '';
             const nameSub = h.name && h.name !== h.symbol
                 ? `<div style="font-size:11px;color:var(--apple-text-tertiary);">${escHtml(h.name)}</div>`
                 : '';
@@ -798,12 +1054,13 @@
                             <span>${fmtNum(h.weight_pct || 0, 1)}%</span>
                         </div>
                     </td>
-                    <td>${h.is_closed ? '0' : fmtNum(h.quantity, 4)}</td>
+                    <td>${h.is_closed ? '0' : (_privacyMode ? '***' : fmtNum(h.quantity, 4))}</td>
                     <td>${fmtNum(h.current_price, 2)} ${escHtml(h.currency)}</td>
-                    <td>${fmtNum(h.current_value_base, 2)} ${escHtml(baseCurrency)}</td>
-                    <td class="${realCls}">${rSign}${fmtNum(h.realized_pnl_base, 2)}</td>
-                    <td class="${unrealCls}">${uSign}${fmtNum(h.unrealized_pnl_base, 2)}</td>
-                    <td class="${totalCls}" style="font-weight:600;">${sign}${fmtNum(h.total_pnl_base, 2)}</td>
+                    <td>${escHtml(fmtMoney(h.current_value_base, baseCurrency, false, 2))}</td>
+                    <td class="${priceCls}">${escHtml(fmtMoney(h.price_pnl_base, '', true, 2))}</td>
+                    <td class="${fxCls}">${escHtml(fmtMoney(h.fx_pnl_base, '', true, 2))}</td>
+                    <td class="${realCls}">${escHtml(fmtMoney(h.realized_pnl_base, '', true, 2))}</td>
+                    <td class="${totalCls}" style="font-weight:600;">${escHtml(fmtMoney(h.total_pnl_base, '', true, 2))}</td>
                     <td class="${totalCls}" style="font-weight:600;">${sign}${fmtNum(h.return_pct, 2)}%</td>
                 </tr>
             `;
@@ -827,13 +1084,179 @@
                 <td>${escHtml(t.date)}</td>
                 <td><strong>${escHtml(t.symbol)}</strong>${t.name && t.name !== t.symbol ? ` <span style="color:var(--apple-text-tertiary);font-size:11px;">${escHtml(t.name)}</span>` : ''}</td>
                 <td><span class="pe-badge-side ${t.side === 'buy' ? 'is-buy' : 'is-sell'}">${t.side === 'buy' ? '买入' : (t.price_source === 'auto_close' ? '到期结清' : '卖出')}</span></td>
-                <td>${fmtNum(t.quantity, 4)}</td>
+                <td>${_privacyMode ? '***' : fmtNum(t.quantity, 4)}</td>
                 <td>${fmtNum(t.price, 2)} ${escHtml(t.currency)}</td>
                 <td>${srcLabel(t.price_source)}</td>
                 <td>${fmtNum(t.fx_rate, 4)}</td>
-                <td>${fmtNum(t.amount_base, 2)} ${escHtml(baseCurrency)}</td>
+                <td>${escHtml(fmtMoney(t.amount_base, baseCurrency, false, 2))}</td>
             </tr>
         `).join('');
+    }
+
+    function renderAllResults(data) {
+        if (!data) return;
+        renderSummary(data.summary);
+        renderChart(data);
+        renderPeriodicChart(data);
+        renderAllocationAndContrib(data);
+        renderHoldings(data.holdings, data.summary.base_currency);
+        renderLedger(data.trades || [], data.summary.base_currency);
+    }
+
+    function exportShareCardPng() {
+        if (!_lastResult) {
+            showError('请先点击「开始评估」生成结果后再导出战绩图');
+            return;
+        }
+        const s = _lastResult.summary;
+        const chart = _lastResult.chart;
+        const holdings = _lastResult.holdings || [];
+        const customName = (document.getElementById('pePortfolioName')?.value || '').trim();
+        const title = customName || buildDefaultPortfolioName(readRawRows());
+
+        const W = 1200;
+        const H = 720;
+        const canvas = document.createElement('canvas');
+        canvas.width = W * 2;
+        canvas.height = H * 2;
+        const ctx = canvas.getContext('2d');
+        ctx.scale(2, 2);
+
+        // Background
+        const bg = ctx.createLinearGradient(0, 0, W, H);
+        bg.addColorStop(0, '#0b0c10');
+        bg.addColorStop(1, '#16181f');
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, W, H);
+
+        // Border card
+        ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(28, 28, W - 56, H - 56, 22);
+        ctx.stroke();
+
+        // Header
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '700 28px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+        ctx.fillText(title, 60, 86);
+
+        ctx.fillStyle = 'rgba(255,255,255,0.55)';
+        ctx.font = '400 15px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+        ctx.fillText(`多资产历史收益评估 · ${s.start_date} ~ ${s.end_date} · ${s.base_currency}${_privacyMode ? ' · 脱敏模式' : ''}`, 60, 114);
+
+        ctx.fillStyle = '#2997ff';
+        ctx.font = '700 18px Georgia, serif';
+        ctx.textAlign = 'right';
+        ctx.fillText('GlobalAssetHistory', W - 60, 84);
+        ctx.textAlign = 'left';
+
+        // Metric boxes
+        const retPositive = s.total_return_pct >= 0;
+        const metrics = [
+            { label: '总收益率', val: `${s.total_return_pct > 0 ? '+' : ''}${fmtNum(s.total_return_pct)}%`, color: retPositive ? '#30d158' : '#ff453a' },
+            { label: 'TWR 净值收益', val: `${s.twr_return_pct > 0 ? '+' : ''}${fmtNum(s.twr_return_pct)}%`, color: s.twr_return_pct >= 0 ? '#5ac8fa' : '#ff453a' },
+            { label: 'XIRR 年化', val: s.xirr_pct == null ? '--' : `${s.xirr_pct > 0 ? '+' : ''}${fmtNum(s.xirr_pct)}%`, color: (s.xirr_pct || 0) >= 0 ? '#30d158' : '#ff453a' },
+            { label: '最大回撤', val: `${fmtNum(s.max_drawdown_pct)}%`, color: '#ff453a' },
+            s.benchmark_symbol && s.alpha_pct != null
+                ? { label: `Alpha (vs ${s.benchmark_symbol})`, val: `${s.alpha_pct > 0 ? '+' : ''}${fmtNum(s.alpha_pct)}%`, color: s.alpha_pct >= 0 ? '#ff9f0a' : '#ff453a' }
+                : { label: '总收益', val: fmtMoney(s.total_pnl, s.base_currency, true, 0), color: s.total_pnl >= 0 ? '#30d158' : '#ff453a' }
+        ];
+
+        const boxW = (W - 120 - (metrics.length - 1) * 14) / metrics.length;
+        metrics.forEach((m, i) => {
+            const x = 60 + i * (boxW + 14);
+            ctx.fillStyle = 'rgba(255,255,255,0.045)';
+            ctx.beginPath();
+            ctx.roundRect(x, 140, boxW, 92, 14);
+            ctx.fill();
+            ctx.fillStyle = 'rgba(255,255,255,0.55)';
+            ctx.font = '500 13px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+            ctx.fillText(m.label, x + 16, 168);
+            ctx.fillStyle = m.color;
+            ctx.font = '700 24px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+            ctx.fillText(m.val, x + 16, 208);
+        });
+
+        // Performance Curve (TWR vs Benchmark)
+        const cx = 60, cy = 260, cw = W - 120, ch = 270;
+        ctx.fillStyle = 'rgba(255,255,255,0.03)';
+        ctx.beginPath();
+        ctx.roundRect(cx, cy, cw, ch, 16);
+        ctx.fill();
+
+        const twrArr = chart.twr_pct_series || chart.return_pct_series || [];
+        const benchArr = chart.benchmark_pct_series || null;
+        if (twrArr.length > 1) {
+            let vals = twrArr.concat([0]);
+            if (benchArr) vals = vals.concat(benchArr);
+            const minV = Math.min(...vals);
+            const maxV = Math.max(...vals);
+            const span = (maxV - minV) || 1;
+            const padX = 28, padY = 28;
+            const xAt = (i) => cx + padX + (i / (twrArr.length - 1)) * (cw - padX * 2);
+            const yAt = (v) => cy + ch - padY - ((v - minV) / span) * (ch - padY * 2);
+
+            // Zero line
+            ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+            ctx.lineWidth = 1;
+            ctx.setLineDash([4, 4]);
+            ctx.beginPath();
+            ctx.moveTo(cx + padX, yAt(0));
+            ctx.lineTo(cx + cw - padX, yAt(0));
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            if (benchArr) {
+                ctx.strokeStyle = '#ff9f0a';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                benchArr.forEach((v, i) => {
+                    if (i === 0) ctx.moveTo(xAt(i), yAt(v));
+                    else ctx.lineTo(xAt(i), yAt(v));
+                });
+                ctx.stroke();
+            }
+
+            ctx.strokeStyle = '#5ac8fa';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            twrArr.forEach((v, i) => {
+                if (i === 0) ctx.moveTo(xAt(i), yAt(v));
+                else ctx.lineTo(xAt(i), yAt(v));
+            });
+            ctx.stroke();
+        }
+
+        // Top holdings chips at bottom
+        ctx.fillStyle = 'rgba(255,255,255,0.55)';
+        ctx.font = '600 13px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+        ctx.fillText('核心标的与收益率', 60, 566);
+
+        let hx = 60;
+        holdings.slice(0, 6).forEach((h) => {
+            const label = `${h.symbol}  ${h.return_pct > 0 ? '+' : ''}${fmtNum(h.return_pct, 1)}%${h.is_closed ? ' (已清仓)' : ` · 占比${fmtNum(h.weight_pct, 0)}%`}`;
+            ctx.font = '600 13px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+            const tw = ctx.measureText(label).width + 26;
+            if (hx + tw > W - 60) return;
+            ctx.fillStyle = 'rgba(255,255,255,0.06)';
+            ctx.beginPath();
+            ctx.roundRect(hx, 582, tw, 34, 17);
+            ctx.fill();
+            ctx.fillStyle = h.return_pct >= 0 ? '#30d158' : '#ff453a';
+            ctx.fillText(label, hx + 13, 604);
+            hx += tw + 10;
+        });
+
+        ctx.fillStyle = 'rgba(255,255,255,0.38)';
+        ctx.font = '400 12px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+        ctx.fillText('仅供参考，不构成投资建议 · Generated by GlobalAssetHistory', 60, H - 50);
+
+        const a = document.createElement('a');
+        a.href = canvas.toDataURL('image/png');
+        a.download = `portfolio-card-${s.end_date || 'eval'}.png`;
+        a.click();
+        flashStatus(_privacyMode ? '已导出脱敏战绩图' : '已导出高清战绩图');
     }
 
     async function runEvaluation() {
@@ -841,6 +1264,7 @@
         const resultsEl = document.getElementById('peResultsSection');
         const evalBtn = document.getElementById('peEvaluateBtn');
         const baseCurrency = document.getElementById('peBaseCurrency')?.value || 'CNY';
+        const benchmark = document.getElementById('peBenchmark')?.value || '';
         const trades = collectTrades();
 
         showError('');
@@ -850,27 +1274,25 @@
         }
 
         saveLocalState();
-        if (statusEl) statusEl.textContent = '正在拉取多市场行情与汇率并计算...';
+        if (statusEl) statusEl.textContent = '正在拉取多市场行情、基准与汇率并计算...';
         if (evalBtn) evalBtn.disabled = true;
 
         try {
+            const payload = { base_currency: baseCurrency, trades };
+            if (benchmark) payload.benchmark = benchmark;
+
             const resp = await fetch('/api/price-change/portfolio-evaluate', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ base_currency: baseCurrency, trades })
+                body: JSON.stringify(payload)
             });
             const data = await resp.json();
-            if (!resp.ok) {
-                throw new Error(data.error || `HTTP ${resp.status}`);
-            }
+            if (!resp.ok) throw new Error(data.error || `HTTP ${resp.status}`);
 
             _lastResult = data;
             if (statusEl) statusEl.textContent = '';
             if (resultsEl) resultsEl.style.display = 'flex';
-            renderSummary(data.summary);
-            renderChart(data);
-            renderHoldings(data.holdings, data.summary.base_currency);
-            renderLedger(data.trades || [], data.summary.base_currency);
+            renderAllResults(data);
             upsertSavedPortfolio(data.summary);
         } catch (err) {
             if (statusEl) statusEl.textContent = '';
@@ -892,11 +1314,16 @@
         if (!tbody || tbody.dataset.initialized === '1') return;
         tbody.dataset.initialized = '1';
 
-        const saved = loadLocalState();
+        const urlParams = new URLSearchParams(window.location.search);
+        const shared = decodeShareState(urlParams.get('pe'));
+        const saved = shared || loadLocalState();
+
         if (saved) {
             const curSel = document.getElementById('peBaseCurrency');
+            const benchSel = document.getElementById('peBenchmark');
             const nameInput = document.getElementById('pePortfolioName');
             if (curSel && saved.base_currency) curSel.value = saved.base_currency;
+            if (benchSel && saved.benchmark != null) benchSel.value = saved.benchmark;
             if (nameInput && saved.name != null) nameInput.value = saved.name;
             populateRows(saved.rows);
         } else {
@@ -905,7 +1332,16 @@
         renderSavedPortfolios();
 
         document.getElementById('peBaseCurrency')?.addEventListener('change', saveLocalState);
+        document.getElementById('peBenchmark')?.addEventListener('change', () => {
+            saveLocalState();
+            if (_lastResult) runEvaluation();
+        });
         document.getElementById('pePortfolioName')?.addEventListener('input', saveLocalState);
+
+        document.getElementById('pePrivacyMode')?.addEventListener('change', (e) => {
+            _privacyMode = Boolean(e.target.checked);
+            if (_lastResult) renderAllResults(_lastResult);
+        });
 
         document.getElementById('peSavePresetBtn')?.addEventListener('click', () => {
             const rows = readRawRows().filter((r) => r.symbol);
@@ -915,7 +1351,28 @@
             }
             showError('');
             upsertSavedPortfolio(_lastResult ? _lastResult.summary : null);
+            flashStatus('组合已保存到浏览器');
         });
+
+        document.getElementById('peShareLinkBtn')?.addEventListener('click', async () => {
+            const rows = readRawRows().filter((r) => r.symbol);
+            if (!rows.length) {
+                showError('请先填写交易记录再分享');
+                return;
+            }
+            const encoded = encodeShareState();
+            const url = new URL(window.location.href);
+            url.searchParams.set('pe', encoded);
+            window.history.replaceState(null, '', url.toString());
+            try {
+                await navigator.clipboard.writeText(url.toString());
+                flashStatus('已复制分享链接，对方打开即可复现当前组合');
+            } catch (_) {
+                flashStatus('已更新地址栏分享参数，可直接复制链接');
+            }
+        });
+
+        document.getElementById('peExportCardBtn')?.addEventListener('click', exportShareCardPng);
 
         document.getElementById('peClearHistoryBtn')?.addEventListener('click', () => {
             _activeSavedId = null;
@@ -957,6 +1414,7 @@
             const data = {
                 name: (document.getElementById('pePortfolioName')?.value || '').trim(),
                 base_currency: document.getElementById('peBaseCurrency')?.value || 'CNY',
+                benchmark: document.getElementById('peBenchmark')?.value || '',
                 trades: readRawRows()
             };
             const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
@@ -980,6 +1438,10 @@
                 if (parsed.base_currency) {
                     const curSel = document.getElementById('peBaseCurrency');
                     if (curSel) curSel.value = parsed.base_currency;
+                }
+                if (parsed.benchmark != null) {
+                    const benchSel = document.getElementById('peBenchmark');
+                    if (benchSel) benchSel.value = parsed.benchmark;
                 }
                 if (parsed.name != null) {
                     const nameInput = document.getElementById('pePortfolioName');
@@ -1007,7 +1469,46 @@
             if (_lastResult) renderChart(_lastResult);
         });
 
+        document.getElementById('peRangeTabs')?.addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-pe-range]');
+            if (!btn) return;
+            _chartRange = btn.dataset.peRange || 'all';
+            document.querySelectorAll('#peRangeTabs .pe-range-btn').forEach((b) => {
+                b.classList.toggle('active', b === btn);
+            });
+            if (_lastResult) renderChart(_lastResult);
+        });
+
+        document.getElementById('pePeriodicGranTabs')?.addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-pe-gran]');
+            if (!btn) return;
+            _periodicGran = btn.dataset.peGran || 'monthly';
+            document.querySelectorAll('#pePeriodicGranTabs .pe-mini-tab').forEach((b) => b.classList.toggle('active', b === btn));
+            if (_lastResult) renderPeriodicChart(_lastResult);
+        });
+
+        document.getElementById('pePeriodicMetricTabs')?.addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-pe-pmetric]');
+            if (!btn) return;
+            _periodicMetric = btn.dataset.pePmetric || 'return_pct';
+            document.querySelectorAll('#pePeriodicMetricTabs .pe-mini-tab').forEach((b) => b.classList.toggle('active', b === btn));
+            if (_lastResult) renderPeriodicChart(_lastResult);
+        });
+
+        document.getElementById('peAllocDimTabs')?.addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-pe-alloc]');
+            if (!btn) return;
+            _allocDim = btn.dataset.peAlloc || 'by_market';
+            document.querySelectorAll('#peAllocDimTabs .pe-mini-tab').forEach((b) => b.classList.toggle('active', b === btn));
+            if (_lastResult) renderAllocationAndContrib(_lastResult);
+        });
+
         document.getElementById('peEvaluateBtn')?.addEventListener('click', runEvaluation);
+
+        // Auto-evaluate when opened via a shared URL parameter
+        if (shared) {
+            runEvaluation();
+        }
     }
 
     if (document.readyState === 'loading') {

@@ -1115,6 +1115,8 @@
                     </div>
                     <div class="pe-toolbar-right">
                         <button type="button" id="peLoadSampleBtn" class="pc-btn pc-btn-sm">填入示例</button>
+                        <button type="button" id="peShareLinkBtn" class="pc-btn pc-btn-sm">分享链接</button>
+                        <button type="button" id="peExportCardBtn" class="pc-btn pc-btn-sm">导出战绩图</button>
                         <button type="button" id="peExportBtn" class="pc-btn pc-btn-sm">导出 JSON</button>
                         <button type="button" id="peImportBtn" class="pc-btn pc-btn-sm">导入</button>
                         <input type="file" id="peImportFile" accept="application/json,.json" style="display:none;">
@@ -1130,10 +1132,23 @@
                         <option value="HKD">HKD (HK$)</option>
                     </select>
 
+                    <span class="pc-bt-label">对比基准</span>
+                    <select id="peBenchmark" class="pc-bt-input pe-bench-select">
+                        <option value="SPY" selected>标普500 (SPY)</option>
+                        <option value="QQQ">纳指100 (QQQ)</option>
+                        <option value="000300.SS">沪深300</option>
+                        <option value="^HSI">恒生指数</option>
+                        <option value="BTC">比特币 (BTC)</option>
+                        <option value="">不对比</option>
+                    </select>
+
                     <span class="pc-bt-label">组合名称</span>
                     <input type="text" id="pePortfolioName" class="pc-bt-input pe-name-input" maxlength="40" placeholder="可选，如 核心多资产仓">
                     <button type="button" id="peSavePresetBtn" class="pc-btn pc-btn-sm">保存组合</button>
-                    <span class="pe-hint-inline">评估后也会自动保存至下方历史组合</span>
+                    <label class="pe-privacy-toggle" title="隐藏具体金额，仅展示收益率与占比（导出战绩图同步生效）">
+                        <input type="checkbox" id="pePrivacyMode">
+                        <span>隐藏金额</span>
+                    </label>
                 </div>
 
                 <div class="pe-table-wrap">
@@ -1177,11 +1192,54 @@
                             <div class="transfer-tabs" id="peChartModeTabs" role="tablist">
                                 <button type="button" class="transfer-tab active" data-pe-chart="value" role="tab" aria-selected="true">总资产 vs 净投入</button>
                                 <button type="button" class="transfer-tab" data-pe-chart="pnl" role="tab" aria-selected="false">累计收益额</button>
-                                <button type="button" class="transfer-tab" data-pe-chart="return" role="tab" aria-selected="false">收益率曲线</button>
+                                <button type="button" class="transfer-tab" data-pe-chart="return" role="tab" aria-selected="false">收益率与基准对比</button>
                             </div>
-                            <div id="peChartLegend" class="pe-chart-legend"></div>
+                            <div class="pe-range-pills" id="peRangeTabs" role="tablist" aria-label="图表时间区间">
+                                <button type="button" class="pe-range-btn" data-pe-range="3m">近3月</button>
+                                <button type="button" class="pe-range-btn" data-pe-range="6m">近6月</button>
+                                <button type="button" class="pe-range-btn" data-pe-range="ytd">今年以来</button>
+                                <button type="button" class="pe-range-btn" data-pe-range="1y">近1年</button>
+                                <button type="button" class="pe-range-btn active" data-pe-range="all">全部</button>
+                            </div>
                         </div>
+                        <div id="peChartLegend" class="pe-chart-legend" style="margin-bottom:8px;"></div>
                         <div id="peChartContainer" class="pe-chart-wrap"></div>
+                    </div>
+
+                    <div class="pe-insights-grid">
+                        <div class="pe-insight-card">
+                            <div class="pe-insight-head">
+                                <span class="pc-bt-detail-title">月度 / 年度收益分布</span>
+                                <div class="pe-insight-controls">
+                                    <div class="pe-mini-tabs" id="pePeriodicGranTabs">
+                                        <button type="button" class="pe-mini-tab active" data-pe-gran="monthly">按月</button>
+                                        <button type="button" class="pe-mini-tab" data-pe-gran="yearly">按年</button>
+                                    </div>
+                                    <div class="pe-mini-tabs" id="pePeriodicMetricTabs">
+                                        <button type="button" class="pe-mini-tab active" data-pe-pmetric="return_pct">收益率</button>
+                                        <button type="button" class="pe-mini-tab" data-pe-pmetric="pnl">收益额</button>
+                                    </div>
+                                </div>
+                            </div>
+                            <div id="pePeriodicChart" class="pe-periodic-wrap"></div>
+                        </div>
+
+                        <div class="pe-insight-card">
+                            <div class="pe-insight-head">
+                                <span class="pc-bt-detail-title">资产分布与盈亏归因</span>
+                                <div class="pe-mini-tabs" id="peAllocDimTabs">
+                                    <button type="button" class="pe-mini-tab active" data-pe-alloc="by_market">按市场</button>
+                                    <button type="button" class="pe-mini-tab" data-pe-alloc="by_currency">按币种</button>
+                                </div>
+                            </div>
+                            <div id="peAllocationWrap" class="pe-alloc-wrap"></div>
+                            <div class="pe-sub-divider"></div>
+                            <div class="pe-insight-head" style="margin-bottom:8px;">
+                                <span class="pe-sub-title">单标的盈亏贡献排行</span>
+                                <span class="pe-fx-summary-pill" id="peFxSummaryPill"></span>
+                            </div>
+                            <div id="peContribWrap" class="pe-contrib-wrap"></div>
+                        </div>
                     </div>
 
                     <div class="pe-holdings-section">
@@ -1199,8 +1257,9 @@
                                         <th>当前持仓</th>
                                         <th>最新价</th>
                                         <th>当前市值</th>
-                                        <th>已实现盈亏</th>
-                                        <th>持仓浮盈</th>
+                                        <th>标的涨跌</th>
+                                        <th>汇率损益</th>
+                                        <th>已实现</th>
                                         <th>总收益</th>
                                         <th>收益率</th>
                                     </tr>
@@ -1233,6 +1292,11 @@
                             </table>
                         </div>
                     </details>
+
+                    <div class="pe-methodology-note">
+                        <strong>计算口径说明：</strong>
+                        美股/港股/A股默认使用复权收盘价（已隐含分红再投资），填写自定义成交价时按输入价计算；总收益按「标的涨跌损益 + 汇率变动损益」精确拆解（买入/卖出按交易当日汇率，期末按最新汇率折算）；总收益率 = 总收益 ÷ 历史峰值净投入；TWR（净值法）剔除出入金影响，用于与大盘基准公平对比；XIRR 按每笔资金占用时长计算年化复合回报。
+                    </div>
                 </div>
             </div>
         </div><!-- /tab-portfolio-eval -->
