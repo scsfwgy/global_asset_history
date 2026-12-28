@@ -17,6 +17,8 @@ logger = logging.getLogger(__name__)
 
 VALID_ASSET_TYPES = {"stock", "hk_stock", "cn_stock", "crypto", "global_stock"}
 VALID_SIDES = {"buy", "sell"}
+MAX_PORTFOLIO_TRADES = 200
+MAX_PORTFOLIO_ASSETS = 30
 
 BENCHMARK_PRESETS: Dict[str, Tuple[str, str, str]] = {
     "SPY": ("SPY", "stock", "标普500 (SPY)"),
@@ -198,6 +200,8 @@ def evaluate_portfolio_history(
     raw_trades = payload.get("trades")
     if not isinstance(raw_trades, list) or not raw_trades:
         raise ValueError("trades must be a non-empty list")
+    if len(raw_trades) > MAX_PORTFOLIO_TRADES:
+        raise ValueError(f"trades count exceeds maximum limit of {MAX_PORTFOLIO_TRADES}")
 
     parsed_trades: List[Dict] = []
     unique_assets: Dict[Tuple[str, str], str] = {}
@@ -287,6 +291,9 @@ def evaluate_portfolio_history(
             }
         )
 
+    if len(unique_assets) > MAX_PORTFOLIO_ASSETS:
+        raise ValueError(f"unique assets count exceeds maximum limit of {MAX_PORTFOLIO_ASSETS}")
+
     if fetch_series_fn is None:
         from .price_change_service import _fetch_daily_series_cached
 
@@ -366,6 +373,23 @@ def evaluate_portfolio_history(
     trades_by_date: Dict[date, List[Dict]] = {}
     for t in parsed_trades:
         trades_by_date.setdefault(t["date"], []).append(t)
+
+    # Detect trades dated earlier than the asset's earliest available market price
+    warnings: List[Dict] = []
+    warned_early_assets = set()
+    for t in parsed_trades:
+        key = (t["symbol"], t["asset_type"])
+        asset_first_date = points_map[key][0][0]
+        if t["date"] < asset_first_date and key not in warned_early_assets:
+            warned_early_assets.add(key)
+            warnings.append(
+                {
+                    "type": "early_trade_date",
+                    "symbol": t["symbol"],
+                    "trade_date": t["date"].isoformat(),
+                    "earliest_date": asset_first_date.isoformat(),
+                }
+            )
 
     # Portfolio state (tracking both base-currency and native-currency cost basis for exact FX attribution)
     pos_qty: Dict[Tuple[str, str], float] = {k: 0.0 for k in unique_assets}
@@ -561,6 +585,15 @@ def evaluate_portfolio_history(
 
     if benchmark_spec is not None and benchmark_key in points_map:
         b_dates, b_closes = points_map[benchmark_key]
+        if b_dates and timeline[0] < b_dates[0]:
+            warnings.append(
+                {
+                    "type": "early_benchmark_date",
+                    "symbol": benchmark_spec[0],
+                    "trade_date": timeline[0].isoformat(),
+                    "earliest_date": b_dates[0].isoformat(),
+                }
+            )
         b_start = _lookup_price(b_dates, b_closes, timeline[0])
         if b_start > 0:
             benchmark_pct_series = [
@@ -719,4 +752,5 @@ def evaluate_portfolio_history(
         },
         "holdings": holdings,
         "trades": enriched_trades,
+        "warnings": warnings,
     }

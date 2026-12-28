@@ -269,3 +269,76 @@ def test_portfolio_eval_rejects_oversell():
             },
             fetch_series_fn=_mock_fetcher,
         )
+
+
+def test_portfolio_eval_warns_on_early_trade_date():
+    result = evaluate_portfolio_history(
+        {
+            "base_currency": "USD",
+            "trades": [
+                {
+                    "symbol": "AAPL",
+                    "asset_type": "stock",
+                    "side": "buy",
+                    "date": "2023-06-01",
+                    "quantity": 1,
+                }
+            ],
+        },
+        fetch_series_fn=_mock_fetcher,
+    )
+    assert len(result["warnings"]) == 1
+    assert result["warnings"][0]["type"] == "early_trade_date"
+    assert result["warnings"][0]["symbol"] == "AAPL"
+    assert result["warnings"][0]["earliest_date"] == "2024-01-02"
+
+
+def test_portfolio_eval_enforces_trade_and_asset_limits():
+    too_many_trades = [
+        {"symbol": "AAPL", "asset_type": "stock", "side": "buy", "date": "2024-01-02", "quantity": 1}
+        for _ in range(201)
+    ]
+    with pytest.raises(ValueError, match="maximum limit of 200"):
+        evaluate_portfolio_history({"base_currency": "USD", "trades": too_many_trades}, fetch_series_fn=_mock_fetcher)
+
+    too_many_assets = [
+        {"symbol": f"SYM{i}", "asset_type": "stock", "side": "buy", "date": "2024-01-02", "quantity": 1}
+        for i in range(31)
+    ]
+    with pytest.raises(ValueError, match="maximum limit of 30"):
+        evaluate_portfolio_history({"base_currency": "USD", "trades": too_many_assets}, fetch_series_fn=_mock_fetcher)
+
+
+def test_portfolio_eval_api_route_and_ssr_seo(monkeypatch):
+    import app as flask_app
+    import service.price_change.portfolio_eval as pe_mod
+
+    monkeypatch.setattr(pe_mod, "evaluate_portfolio_history", lambda body: {"summary": {"total_pnl": 10.0}})
+    import routes.price_change as pc_route
+    monkeypatch.setattr(pc_route, "evaluate_portfolio_history", lambda body: {"summary": {"total_pnl": 10.0}})
+
+    client = flask_app.app.test_client()
+
+    resp_ok = client.post(
+        "/api/price-change/portfolio-evaluate",
+        json={"base_currency": "USD", "trades": [{"symbol": "AAPL", "side": "buy", "date": "2024-01-02", "quantity": 1}]},
+    )
+    assert resp_ok.status_code == 200
+    assert resp_ok.get_json()["summary"]["total_pnl"] == 10.0
+
+    # SSR & SEO title verification across zh-CN, en, zh-TW
+    for path, expected_title_part in [
+        ("/zh/portfolio-eval", "多资产历史收益评估"),
+        ("/en/portfolio-eval", "Multi-Asset Portfolio Return Evaluator"),
+        ("/zh-TW/portfolio-eval", "多資產歷史收益評估"),
+    ]:
+        r = client.get(path)
+        assert r.status_code == 200
+        html = r.get_data(as_text=True)
+        assert expected_title_part in html
+        assert 'data-tab="portfolio-eval"' in html
+        assert "portfolio-eval.js" in html
+
+    llms_resp = client.get("/llms.txt")
+    assert llms_resp.status_code == 200
+    assert "/en/portfolio-eval" in llms_resp.get_data(as_text=True)

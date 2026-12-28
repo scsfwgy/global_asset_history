@@ -430,7 +430,7 @@ INDEXABLE_PATHS = {
 # HTML/content actually changes — Google discounts <lastmod> if it always shows
 # "today". Knowledge articles use the per-article "updated" field instead.
 INDEX_LASTMOD = "2026-12-24"
-TOOLS_LASTMOD = "2026-12-12"
+TOOLS_LASTMOD = "2026-12-28"
 ETF_MARKET_LASTMOD = "2026-12-12"
 ASSETS_LASTMOD = "2026-12-06"
 
@@ -442,7 +442,7 @@ TOOL_SEO_KEYS = {
     "/stock-compare": "stockCompare",
     "/download": "download",
     "/backtest": "backtest",
-    "/portfolio-eval": "portfolio-eval",
+    "/portfolio-eval": "portfolioEval",
     "/tools/qqq-return-calculator": "qqqCalculator",
     "/crash": "crash",
     "/etf": "etf",
@@ -485,7 +485,7 @@ TAB_I18N_KEYS = {
     "stock-compare": "stockCompare",
     "download": "dataDownload",
     "backtest": "backtest",
-    "portfolio-eval": "portfolio-eval",
+    "portfolio-eval": "portfolioEval",
     "crash": "crashStats",
     "etf": "etfTracking",
     "qdii-funds": "qdiiFunds",
@@ -1545,6 +1545,7 @@ def _build_llms_txt(base_url: str) -> str:
         f"- [Single-Asset Return Detail & Fundamentals History (EN)]({base_url}/en/detail) | [ZH]({base_url}/zh/detail)",
         f"- [US Stock Multi-Year Comparison (EN)]({base_url}/en/stock-compare) | [ZH]({base_url}/zh/stock-compare)",
         f"- [Investment & DCA/VCA Backtest Calculator (EN)]({base_url}/en/backtest) | [ZH]({base_url}/zh/backtest)",
+        f"- [Multi-Asset Portfolio Historical Return Evaluator (EN)]({base_url}/en/portfolio-eval) | [ZH]({base_url}/zh/portfolio-eval)",
         f"- [QQQ Return & DCA Calculator (EN)]({base_url}/en/tools/qqq-return-calculator) | [ZH]({base_url}/zh/tools/qqq-return-calculator)",
         f"- [China-Listed US Equity ETF Quotes & Fees (EN)]({base_url}/en/etf-market) | [ZH]({base_url}/zh/etf-market)",
         f"- [OTC QDII Funds Tracker (EN)]({base_url}/en/qdii-funds) | [ZH]({base_url}/zh/qdii-funds)",
@@ -2416,7 +2417,7 @@ def stats_dashboard(for_admin_api=True):
     if for_admin_api:
         user_series = _unique_visit_series()
         labels = {"heatmap": "热力图", "yearly": "历年涨跌幅", "detail": "股票详情", "stock-compare": "美股对比",
-                  "download": "数据下载", "backtest": "回测", "crash": "暴跌统计", "etf": "场内 ETF", "qdii-funds": "场外基金",
+                  "download": "数据下载", "backtest": "回测", "portfolio-eval": "收益评估", "crash": "暴跌统计", "etf": "场内 ETF", "qdii-funds": "场外基金",
                   "vix": "美股恐慌指数", "knowledge": "数据科普", "wishes": "心愿墙", "exchange-loss": "汇率损失",
                   "theme": "深浅色模式", "colorscheme": "涨跌配色", "language": "语言切换", "features": "功能菜单",
                   "value-investing": "何为价值投资", "how-to-buy": "如何投资美股", "feishu_us_stock": "美股投资新途径",

@@ -5014,3 +5014,15 @@ body:has(#hmPreview:modal) { overflow:hidden; }
         margin-left: 0;
     }
 }
+.pe-warnings {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px 14px;
+    border-radius: var(--radius-md);
+    background: rgba(255, 159, 10, 0.10);
+    border: 1px solid rgba(255, 159, 10, 0.30);
+    color: var(--apple-accent-warm, #ff9f0a);
+    font-size: 12px;
+    line-height: 1.5;
+}

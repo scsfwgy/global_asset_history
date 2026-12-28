@@ -6,29 +6,14 @@
     const HISTORY_KEY = 'gah_portfolio_eval_history_v1';
     const MAX_SAVED_PORTFOLIOS = 20;
 
-    const ASSET_TYPES = [
-        { value: 'stock', label: '美股' },
-        { value: 'hk_stock', label: '港股' },
-        { value: 'cn_stock', label: 'A股' },
-        { value: 'crypto', label: '数字货币' },
-        { value: 'global_stock', label: '全球股票' }
-    ];
-
-    const TYPE_LABELS = {
-        stock: '美股',
-        hk_stock: '港股',
-        cn_stock: 'A股',
-        crypto: '数字货币',
-        global_stock: '全球股票'
-    };
-
+    const ASSET_TYPE_VALUES = ['stock', 'hk_stock', 'cn_stock', 'crypto', 'global_stock'];
     const ALLOC_COLORS = ['#0071e3', '#30d158', '#ff9f0a', '#5ac8fa', '#bf5af2', '#ff453a', '#64d2ff'];
 
     const SAMPLE_TRADES = [
-        { symbol: 'AAPL', name: '苹果', asset_type: 'stock', side: 'buy', date: '2024-01-15', end_date: '', mode: 'quantity', value: '10', price: '' },
-        { symbol: '0700.HK', name: '腾讯控股', asset_type: 'hk_stock', side: 'buy', date: '2024-03-01', end_date: '', mode: 'quantity', value: '100', price: '' },
+        { symbol: 'AAPL', name: 'Apple', asset_type: 'stock', side: 'buy', date: '2024-01-15', end_date: '', mode: 'quantity', value: '10', price: '' },
+        { symbol: '0700.HK', name: 'Tencent', asset_type: 'hk_stock', side: 'buy', date: '2024-03-01', end_date: '', mode: 'quantity', value: '100', price: '' },
         { symbol: 'BTC', name: 'Bitcoin', asset_type: 'crypto', side: 'buy', date: '2024-06-01', end_date: '', mode: 'quantity', value: '0.1', price: '' },
-        { symbol: 'AAPL', name: '苹果', asset_type: 'stock', side: 'sell', date: '2024-10-15', end_date: '', mode: 'quantity', value: '4', price: '' }
+        { symbol: 'AAPL', name: 'Apple', asset_type: 'stock', side: 'sell', date: '2024-10-15', end_date: '', mode: 'quantity', value: '4', price: '' }
     ];
 
     let _lastResult = null;
@@ -39,6 +24,26 @@
     let _allocDim = 'by_market'; // 'by_market' | 'by_currency'
     let _privacyMode = false;
     let _activeSavedId = null;
+
+    function tr(key, vars) {
+        const fullKey = 'portfolioEval.' + key;
+        if (typeof window.__ === 'function') {
+            const val = window.__(fullKey, vars);
+            if (val && val !== `[${fullKey}]`) return val;
+        }
+        return key;
+    }
+
+    function typeLabel(assetType) {
+        const map = {
+            stock: 'typeStock',
+            hk_stock: 'typeHkStock',
+            cn_stock: 'typeCnStock',
+            crypto: 'typeCrypto',
+            global_stock: 'typeGlobalStock'
+        };
+        return map[assetType] ? tr(map[assetType]) : assetType;
+    }
 
     function escHtml(str) {
         return String(str == null ? '' : str)
@@ -95,18 +100,18 @@
     function readRawRows() {
         const rows = document.querySelectorAll('#peTradesBody tr');
         const out = [];
-        rows.forEach((tr) => {
-            const side = tr.querySelector('.pe-side')?.value || 'buy';
+        rows.forEach((trEl) => {
+            const side = trEl.querySelector('.pe-side')?.value || 'buy';
             out.push({
-                symbol: (tr.querySelector('.pe-symbol')?.value || '').trim(),
-                name: (tr.dataset.assetName || '').trim(),
-                asset_type: tr.querySelector('.pe-type')?.value || 'stock',
+                symbol: (trEl.querySelector('.pe-symbol')?.value || '').trim(),
+                name: (trEl.dataset.assetName || '').trim(),
+                asset_type: trEl.querySelector('.pe-type')?.value || 'stock',
                 side: side,
-                date: tr.querySelector('.pe-date')?.value || '',
-                end_date: side === 'buy' ? (tr.querySelector('.pe-end-date')?.value || '') : '',
-                mode: tr.querySelector('.pe-val-mode')?.value || 'quantity',
-                value: tr.querySelector('.pe-val')?.value || '',
-                price: tr.querySelector('.pe-price')?.value || ''
+                date: trEl.querySelector('.pe-date')?.value || '',
+                end_date: side === 'buy' ? (trEl.querySelector('.pe-end-date')?.value || '') : '',
+                mode: trEl.querySelector('.pe-val-mode')?.value || 'quantity',
+                value: trEl.querySelector('.pe-val')?.value || '',
+                price: trEl.querySelector('.pe-price')?.value || ''
             });
         });
         return out;
@@ -224,8 +229,8 @@
                 syms.push(sym);
             }
         });
-        if (!syms.length) return '未命名组合';
-        return syms.length <= 3 ? syms.join(' + ') : `${syms.slice(0, 3).join(' + ')} 等${syms.length}只`;
+        if (!syms.length) return tr('unnamed');
+        return syms.length <= 3 ? syms.join(' + ') : `${syms.slice(0, 3).join(' + ')} +${syms.length - 3}`;
     }
 
     function portfolioSignature(name, baseCurrency, benchmark, rows) {
@@ -314,8 +319,8 @@
             chip.innerHTML = `
                 <span class="pe-saved-name" title="${escHtml(item.name)}">${escHtml(item.name)}</span>
                 ${retHtml}
-                <span class="pe-saved-meta">${escHtml(item.base_currency)} · ${item.trade_count || item.rows.length}笔 · ${escHtml(formatShortTime(item.saved_at))}</span>
-                <button type="button" class="pe-saved-del" title="删除该组合" aria-label="删除该组合">✕</button>
+                <span class="pe-saved-meta">${escHtml(item.base_currency)} · ${item.trade_count || item.rows.length}${escHtml(tr('tradesCountSuffix'))} · ${escHtml(formatShortTime(item.saved_at))}</span>
+                <button type="button" class="pe-saved-del" title="${escHtml(tr('delSavedTitle'))}" aria-label="${escHtml(tr('delSavedTitle'))}">✕</button>
             `;
 
             const activate = () => {
@@ -355,7 +360,7 @@
 
     async function searchAssetsMultiMarket(query, preferredType) {
         const typesToTry = [preferredType].concat(
-            ['stock', 'hk_stock', 'cn_stock', 'crypto', 'global_stock'].filter((t) => t !== preferredType)
+            ASSET_TYPE_VALUES.filter((t) => t !== preferredType)
         );
         const collected = [];
         const seen = new Set();
@@ -385,11 +390,11 @@
         return collected;
     }
 
-    function attachAutocomplete(tr) {
-        const input = tr.querySelector('.pe-symbol');
-        const typeSel = tr.querySelector('.pe-type');
-        const nameEl = tr.querySelector('.pe-symbol-name');
-        const wrap = tr.querySelector('.pe-symbol-wrap');
+    function attachAutocomplete(trEl) {
+        const input = trEl.querySelector('.pe-symbol');
+        const typeSel = trEl.querySelector('.pe-type');
+        const nameEl = trEl.querySelector('.pe-symbol-name');
+        const wrap = trEl.querySelector('.pe-symbol-wrap');
         if (!input || !wrap) return;
 
         let timer = null;
@@ -403,7 +408,7 @@
         }
 
         input.addEventListener('input', () => {
-            tr.dataset.assetName = '';
+            trEl.dataset.assetName = '';
             if (nameEl) nameEl.textContent = '';
             saveLocalState();
 
@@ -428,14 +433,14 @@
                     btn.innerHTML = `
                         <span class="pe-ac-sym">${escHtml(item.symbol)}</span>
                         <span class="pe-ac-name">${escHtml(item.name)}</span>
-                        <span class="pe-ac-tag">${escHtml(TYPE_LABELS[item.asset_type] || item.asset_type)}</span>
+                        <span class="pe-ac-tag">${escHtml(typeLabel(item.asset_type))}</span>
                     `;
                     btn.addEventListener('mousedown', (e) => {
                         e.preventDefault();
                         input.value = item.symbol;
-                        tr.dataset.assetName = item.name || item.symbol;
+                        trEl.dataset.assetName = item.name || item.symbol;
                         if (nameEl) nameEl.textContent = item.name && item.name !== item.symbol ? item.name : '';
-                        if (typeSel && TYPE_LABELS[item.asset_type]) {
+                        if (typeSel && ASSET_TYPE_VALUES.includes(item.asset_type)) {
                             typeSel.value = item.asset_type;
                         }
                         closePopover();
@@ -453,62 +458,62 @@
     }
 
     function createRow(trade) {
-        const tr = document.createElement('tr');
+        const trEl = document.createElement('tr');
         const t = trade || { symbol: '', name: '', asset_type: 'stock', side: 'buy', date: '2024-01-02', end_date: '', mode: 'quantity', value: '', price: '' };
         const mode = t.mode || (!t.quantity && t.amount ? 'amount' : 'quantity');
         const val = t.value != null ? t.value : (mode === 'amount' ? (t.amount || '') : (t.quantity || ''));
         const side = t.side === 'sell' ? 'sell' : 'buy';
         const assetName = t.name && t.name !== t.symbol ? t.name : '';
-        tr.dataset.assetName = t.name || '';
+        trEl.dataset.assetName = t.name || '';
 
-        const typeOptions = ASSET_TYPES.map(
-            (opt) => `<option value="${opt.value}" ${opt.value === t.asset_type ? 'selected' : ''}>${opt.label}</option>`
+        const typeOptions = ASSET_TYPE_VALUES.map(
+            (v) => `<option value="${v}" ${v === t.asset_type ? 'selected' : ''}>${escHtml(typeLabel(v))}</option>`
         ).join('');
 
-        tr.innerHTML = `
-            <td data-label="标的">
+        trEl.innerHTML = `
+            <td data-label="${escHtml(tr('colAsset'))}">
                 <div class="pe-symbol-wrap">
-                    <input type="text" class="pc-bt-input pe-symbol" placeholder="搜名称或代码，如 腾讯 / AAPL" value="${escHtml(t.symbol || '')}" autocomplete="off">
+                    <input type="text" class="pc-bt-input pe-symbol" placeholder="${escHtml(tr('placeholderSymbol'))}" value="${escHtml(t.symbol || '')}" autocomplete="off">
                     <span class="pe-symbol-name">${escHtml(assetName)}</span>
                 </div>
             </td>
-            <td data-label="市场">
+            <td data-label="${escHtml(tr('colMarket'))}">
                 <select class="pc-bt-input pe-type">${typeOptions}</select>
             </td>
-            <td data-label="方向">
+            <td data-label="${escHtml(tr('colSide'))}">
                 <select class="pc-bt-input pe-side pe-side-select ${side === 'buy' ? 'is-buy' : 'is-sell'}">
-                    <option value="buy" ${side === 'buy' ? 'selected' : ''}>买入</option>
-                    <option value="sell" ${side === 'sell' ? 'selected' : ''}>卖出</option>
+                    <option value="buy" ${side === 'buy' ? 'selected' : ''}>${escHtml(tr('sideBuy'))}</option>
+                    <option value="sell" ${side === 'sell' ? 'selected' : ''}>${escHtml(tr('sideSell'))}</option>
                 </select>
             </td>
-            <td data-label="买入/卖出日期">
+            <td data-label="${escHtml(tr('colTradeDate'))}">
                 <input type="date" class="pc-bt-input pe-date" value="${escHtml(t.date || '2024-01-02')}">
             </td>
-            <td data-label="结束日期 (可选)">
-                <input type="date" class="pc-bt-input pe-end-date" value="${side === 'buy' ? escHtml(t.end_date || '') : ''}" ${side === 'sell' ? 'disabled' : ''} title="留空一直持有至最新；填写则按该日收盘价结清">
+            <td data-label="${escHtml(tr('colEndDate'))}">
+                <input type="date" class="pc-bt-input pe-end-date" value="${side === 'buy' ? escHtml(t.end_date || '') : ''}" ${side === 'sell' ? 'disabled' : ''} title="${escHtml(tr('endDateInputTitle'))}">
             </td>
-            <td data-label="数量 / 金额">
+            <td data-label="${escHtml(tr('colQtyAmt'))}">
                 <div class="pe-val-group">
                     <select class="pc-bt-input pe-val-mode">
-                        <option value="quantity" ${mode === 'quantity' ? 'selected' : ''}>按数量</option>
-                        <option value="amount" ${mode === 'amount' ? 'selected' : ''}>按金额</option>
+                        <option value="quantity" ${mode === 'quantity' ? 'selected' : ''}>${escHtml(tr('modeQty'))}</option>
+                        <option value="amount" ${mode === 'amount' ? 'selected' : ''}>${escHtml(tr('modeAmount'))}</option>
                     </select>
-                    <input type="number" step="any" min="0" class="pc-bt-input pe-val" placeholder="${mode === 'amount' ? '输入金额' : '输入数量'}" value="${escHtml(val)}">
+                    <input type="number" step="any" min="0" class="pc-bt-input pe-val" placeholder="${escHtml(mode === 'amount' ? tr('placeholderAmount') : tr('placeholderQty'))}" value="${escHtml(val)}">
                 </div>
             </td>
-            <td data-label="成交价 (可选)">
-                <input type="number" step="any" min="0" class="pc-bt-input pe-price" placeholder="收盘价" value="${escHtml(t.price || '')}">
+            <td data-label="${escHtml(tr('colPrice'))}">
+                <input type="number" step="any" min="0" class="pc-bt-input pe-price" placeholder="${escHtml(tr('placeholderClose'))}" value="${escHtml(t.price || '')}">
             </td>
             <td class="pe-cell-actions">
                 <div class="pe-row-actions">
-                    <button type="button" class="pe-icon-btn pe-dup-btn" title="再记一笔同标的">＋</button>
-                    <button type="button" class="pe-icon-btn pe-remove-btn" title="删除此笔">✕</button>
+                    <button type="button" class="pe-icon-btn pe-dup-btn" title="${escHtml(tr('dupRowTitle'))}">＋</button>
+                    <button type="button" class="pe-icon-btn pe-remove-btn" title="${escHtml(tr('delRowTitle'))}">✕</button>
                 </div>
             </td>
         `;
 
-        const sideSel = tr.querySelector('.pe-side');
-        const endInput = tr.querySelector('.pe-end-date');
+        const sideSel = trEl.querySelector('.pe-side');
+        const endInput = trEl.querySelector('.pe-end-date');
         sideSel?.addEventListener('change', () => {
             const isBuy = sideSel.value === 'buy';
             sideSel.classList.toggle('is-buy', isBuy);
@@ -520,44 +525,44 @@
             saveLocalState();
         });
 
-        const modeSel = tr.querySelector('.pe-val-mode');
-        const valInput = tr.querySelector('.pe-val');
+        const modeSel = trEl.querySelector('.pe-val-mode');
+        const valInput = trEl.querySelector('.pe-val');
         modeSel?.addEventListener('change', () => {
-            if (valInput) valInput.placeholder = modeSel.value === 'amount' ? '输入金额' : '输入数量';
+            if (valInput) valInput.placeholder = modeSel.value === 'amount' ? tr('placeholderAmount') : tr('placeholderQty');
             saveLocalState();
         });
 
-        tr.querySelectorAll('input, select').forEach((el) => {
+        trEl.querySelectorAll('input, select').forEach((el) => {
             if (!el.classList.contains('pe-symbol')) el.addEventListener('change', saveLocalState);
         });
 
-        tr.querySelector('.pe-dup-btn')?.addEventListener('click', () => {
+        trEl.querySelector('.pe-dup-btn')?.addEventListener('click', () => {
             const clone = createRow({
-                symbol: tr.querySelector('.pe-symbol')?.value || '',
-                name: tr.dataset.assetName || '',
-                asset_type: tr.querySelector('.pe-type')?.value || 'stock',
+                symbol: trEl.querySelector('.pe-symbol')?.value || '',
+                name: trEl.dataset.assetName || '',
+                asset_type: trEl.querySelector('.pe-type')?.value || 'stock',
                 side: 'buy',
-                date: tr.querySelector('.pe-date')?.value || '2024-01-02',
+                date: trEl.querySelector('.pe-date')?.value || '2024-01-02',
                 end_date: '',
-                mode: tr.querySelector('.pe-val-mode')?.value || 'quantity',
+                mode: trEl.querySelector('.pe-val-mode')?.value || 'quantity',
                 value: '',
                 price: ''
             });
-            tr.after(clone);
+            trEl.after(clone);
             clone.querySelector('.pe-date')?.focus();
             saveLocalState();
         });
 
-        tr.querySelector('.pe-remove-btn')?.addEventListener('click', () => {
+        trEl.querySelector('.pe-remove-btn')?.addEventListener('click', () => {
             const tbody = document.getElementById('peTradesBody');
             if (tbody && tbody.children.length > 1) {
-                tr.remove();
+                trEl.remove();
                 saveLocalState();
             }
         });
 
-        attachAutocomplete(tr);
-        return tr;
+        attachAutocomplete(trEl);
+        return trEl;
     }
 
     function collectTrades() {
@@ -593,6 +598,28 @@
         return idx >= 0 ? idx : 0;
     }
 
+    function renderWarnings(warnings) {
+        const el = document.getElementById('peWarnings');
+        if (!el) return;
+        if (!warnings || !warnings.length) {
+            el.style.display = 'none';
+            el.innerHTML = '';
+            return;
+        }
+        el.style.display = 'flex';
+        el.innerHTML = warnings.map((w) => {
+            let text = '';
+            if (w.type === 'early_trade_date') {
+                text = tr('warnEarlyTrade', { symbol: w.symbol, earliest: w.earliest_date, tradeDate: w.trade_date });
+            } else if (w.type === 'early_benchmark_date') {
+                text = tr('warnEarlyBench', { symbol: w.symbol, earliest: w.earliest_date });
+            } else {
+                text = w.message || '';
+            }
+            return `<div>⚠ ${escHtml(text)}</div>`;
+        }).join('');
+    }
+
     function renderSummary(summary) {
         const container = document.getElementById('peSummaryCards');
         if (!container) return;
@@ -604,40 +631,45 @@
 
         const cards = [
             {
-                label: '当前总市值',
+                label: tr('sumCurValue'),
                 value: fmtMoney(summary.current_value, cur, false, 2),
-                note: `区间 ${summary.start_date} ~ ${summary.end_date}`
+                note: tr('sumRange', { start: summary.start_date, end: summary.end_date })
             },
             {
-                label: '累计净投入',
+                label: tr('sumNetInvested'),
                 value: fmtMoney(summary.net_invested, cur, false, 2),
-                note: _privacyMode ? `共 ${summary.trade_count} 笔交易` : `买入 ${fmtNum(summary.total_bought, 0)} · 卖出 ${fmtNum(summary.total_sold, 0)}`
+                note: _privacyMode
+                    ? tr('sumTradesNote', { n: summary.trade_count })
+                    : tr('sumBuySellNote', { buy: fmtNum(summary.total_bought, 0), sell: fmtNum(summary.total_sold, 0) })
             },
             {
-                label: '总收益',
+                label: tr('sumTotalPnl'),
                 value: fmtMoney(summary.total_pnl, cur, true, 2),
                 cls: pnlClass(summary.total_pnl),
                 note: _privacyMode
-                    ? '已开启脱敏隐藏金额'
-                    : `标的 ${summary.price_pnl >= 0 ? '+' : ''}${fmtNum(summary.price_pnl, 0)} · 汇率 ${summary.fx_pnl >= 0 ? '+' : ''}${fmtNum(summary.fx_pnl, 0)}`
+                    ? tr('sumPrivacyNote')
+                    : tr('sumFxSplitNote', {
+                        price: `${summary.price_pnl >= 0 ? '+' : ''}${fmtNum(summary.price_pnl, 0)}`,
+                        fx: `${summary.fx_pnl >= 0 ? '+' : ''}${fmtNum(summary.fx_pnl, 0)}`
+                    })
             },
             {
-                label: '总收益率',
+                label: tr('sumTotalRet'),
                 value: `${retSign}${fmtNum(summary.total_return_pct)}%`,
                 cls: pnlClass(summary.total_return_pct),
-                note: `净值收益(TWR) ${twrSign}${fmtNum(summary.twr_return_pct)}%`
+                note: tr('sumTwrNote', { twr: `${twrSign}${fmtNum(summary.twr_return_pct)}` })
             },
             {
-                label: 'XIRR 年化收益',
+                label: tr('sumXirr'),
                 value: xirrText,
                 cls: xirrCls,
-                note: '按每笔买卖资金占用时长加权'
+                note: tr('sumXirrNote')
             },
             {
-                label: '最大回撤',
+                label: tr('sumMaxDd'),
                 value: `${fmtNum(summary.max_drawdown_pct)}%`,
                 cls: summary.max_drawdown_pct < 0 ? 'bt-val-negative' : '',
-                note: '基于 TWR 净值 · 剔除出入金影响'
+                note: tr('sumMaxDdNote')
             }
         ];
 
@@ -645,10 +677,13 @@
             const aSign = summary.alpha_pct > 0 ? '+' : '';
             const bSign = summary.benchmark_return_pct > 0 ? '+' : '';
             cards.push({
-                label: `超额收益 (vs ${summary.benchmark_symbol})`,
+                label: tr('sumAlpha', { sym: summary.benchmark_symbol }),
                 value: `${aSign}${fmtNum(summary.alpha_pct)}%`,
                 cls: pnlClass(summary.alpha_pct),
-                note: `同期 ${summary.benchmark_label || summary.benchmark_symbol} ${bSign}${fmtNum(summary.benchmark_return_pct)}%`
+                note: tr('sumBenchNote', {
+                    label: summary.benchmark_symbol,
+                    ret: `${bSign}${fmtNum(summary.benchmark_return_pct)}`
+                })
             });
         }
 
@@ -674,7 +709,6 @@
         const pnlVals = fullChart.pnl_series.slice(startIdx);
         const retVals = fullChart.return_pct_series.slice(startIdx);
 
-        // Re-base TWR and Benchmark to 0% at the start of the selected timeframe slice
         const rawTwr = (fullChart.twr_pct_series || []).slice(startIdx);
         const twrBase = rawTwr.length ? (1 + rawTwr[0] / 100) : 1;
         const twrVals = rawTwr.map((v) => Number((((1 + v / 100) / (twrBase || 1) - 1) * 100).toFixed(2)));
@@ -693,23 +727,23 @@
         let primarySeries = portVals;
         let secondarySeries = netInv;
         let tertiarySeries = null;
-        let primaryLabel = `总资产 (${baseCurrency})`;
-        let secondaryLabel = `累计净投入 (${baseCurrency})`;
+        let primaryLabel = tr('legendAssets', { cur: baseCurrency });
+        let secondaryLabel = tr('legendNetInv', { cur: baseCurrency });
         let tertiaryLabel = '';
         let primaryColor = 'var(--apple-blue, #0071e3)';
 
         if (_chartMode === 'pnl') {
             primarySeries = pnlVals;
             secondarySeries = null;
-            primaryLabel = `累计收益额 (${baseCurrency})`;
+            primaryLabel = tr('legendPnl', { cur: baseCurrency });
             primaryColor = pnlVals[n - 1] >= 0 ? 'var(--data-positive, #30d158)' : 'var(--data-negative, #ff453a)';
         } else if (_chartMode === 'return') {
             primarySeries = twrVals;
             secondarySeries = retVals;
             tertiarySeries = benchVals;
-            primaryLabel = '时间加权收益率 TWR (%)';
-            secondaryLabel = '净投入收益率 (%)';
-            tertiaryLabel = result.summary.benchmark_label || result.summary.benchmark_symbol || '基准指数';
+            primaryLabel = tr('legendTwr');
+            secondaryLabel = tr('legendNetRet');
+            tertiaryLabel = result.summary.benchmark_symbol || tr('benchmark');
             primaryColor = 'var(--apple-accent-teal, #5ac8fa)';
         }
 
@@ -720,11 +754,11 @@
             }
             if (tertiarySeries) {
                 const sliceAlpha = Number((twrVals[n - 1] - tertiarySeries[n - 1]).toFixed(2));
-                const alphaTag = ` (区间 Alpha ${sliceAlpha >= 0 ? '+' : ''}${fmtNum(sliceAlpha)}%)`;
+                const alphaTag = tr('legendAlpha', { val: `${sliceAlpha >= 0 ? '+' : ''}${fmtNum(sliceAlpha)}` });
                 html += `<span class="pe-legend-item"><span class="pe-legend-dot" style="background:var(--apple-accent-warm, #ff9f0a);"></span>${escHtml(tertiaryLabel + alphaTag)}</span>`;
             }
-            html += `<span class="pe-legend-item"><span style="color:var(--data-positive);">●</span>买入</span>`;
-            html += `<span class="pe-legend-item"><span style="color:var(--data-negative);">●</span>卖出</span>`;
+            html += `<span class="pe-legend-item"><span style="color:var(--data-positive);">●</span>${escHtml(tr('sideBuy'))}</span>`;
+            html += `<span class="pe-legend-item"><span style="color:var(--data-negative);">●</span>${escHtml(tr('sideSell'))}</span>`;
             legend.innerHTML = html;
         }
 
@@ -776,9 +810,9 @@
         }).join('');
 
         const tradesByDate = {};
-        (result.trades || []).forEach((tr) => {
-            if (!tradesByDate[tr.date]) tradesByDate[tr.date] = [];
-            tradesByDate[tr.date].push(tr);
+        (result.trades || []).forEach((trItem) => {
+            if (!tradesByDate[trItem.date]) tradesByDate[trItem.date] = [];
+            tradesByDate[trItem.date].push(trItem);
         });
 
         const dateToIndex = {};
@@ -849,18 +883,18 @@
 
             const tradesHtml = dayTrades.length
                 ? `<div class="pe-tt-trades">${dayTrades.map((t) =>
-                    `<div style="color:${t.side === 'buy' ? 'var(--data-positive)' : 'var(--data-negative)'};">${t.side === 'buy' ? '买入' : (t.price_source === 'auto_close' ? '到期结清' : '卖出')} ${escHtml(t.symbol)} × ${_privacyMode ? '***' : fmtNum(t.quantity, 4)} @ ${fmtNum(t.price, 2)} ${escHtml(t.currency)}</div>`
+                    `<div style="color:${t.side === 'buy' ? 'var(--data-positive)' : 'var(--data-negative)'};">${escHtml(t.side === 'buy' ? tr('sideBuy') : (t.price_source === 'auto_close' ? tr('sideAutoClose') : tr('sideSell')))} ${escHtml(t.symbol)} × ${_privacyMode ? '***' : fmtNum(t.quantity, 4)} @ ${fmtNum(t.price, 2)} ${escHtml(t.currency)}</div>`
                 ).join('')}</div>`
                 : '';
 
             tooltip.innerHTML = `
                 <div class="pe-tt-date">${escHtml(d)}</div>
-                <div class="pe-tt-row"><span class="pe-tt-label">总资产</span><strong>${escHtml(fmtMoney(val, baseCurrency, false, 2))}</strong></div>
-                <div class="pe-tt-row"><span class="pe-tt-label">净投入</span><span>${escHtml(fmtMoney(inv, baseCurrency, false, 2))}</span></div>
-                <div class="pe-tt-row"><span class="pe-tt-label">累计收益</span><span class="${pnlClass(pnl)}">${escHtml(fmtMoney(pnl, baseCurrency, true, 2))}</span></div>
-                <div class="pe-tt-row"><span class="pe-tt-label">净投入收益</span><span class="${pnlClass(ret)}">${ret > 0 ? '+' : ''}${fmtNum(ret)}%</span></div>
-                <div class="pe-tt-row"><span class="pe-tt-label">TWR 净值</span><span class="${pnlClass(twr)}">${twr > 0 ? '+' : ''}${fmtNum(twr)}%</span></div>
-                ${bVal != null ? `<div class="pe-tt-row"><span class="pe-tt-label">${escHtml(result.summary.benchmark_symbol || '基准')}</span><span style="color:var(--apple-accent-warm);">${bVal > 0 ? '+' : ''}${fmtNum(bVal)}%</span></div>` : ''}
+                <div class="pe-tt-row"><span class="pe-tt-label">${escHtml(tr('ttAssets'))}</span><strong>${escHtml(fmtMoney(val, baseCurrency, false, 2))}</strong></div>
+                <div class="pe-tt-row"><span class="pe-tt-label">${escHtml(tr('ttNetInv'))}</span><span>${escHtml(fmtMoney(inv, baseCurrency, false, 2))}</span></div>
+                <div class="pe-tt-row"><span class="pe-tt-label">${escHtml(tr('ttCumPnl'))}</span><span class="${pnlClass(pnl)}">${escHtml(fmtMoney(pnl, baseCurrency, true, 2))}</span></div>
+                <div class="pe-tt-row"><span class="pe-tt-label">${escHtml(tr('ttNetRet'))}</span><span class="${pnlClass(ret)}">${ret > 0 ? '+' : ''}${fmtNum(ret)}%</span></div>
+                <div class="pe-tt-row"><span class="pe-tt-label">${escHtml(tr('ttTwr'))}</span><span class="${pnlClass(twr)}">${twr > 0 ? '+' : ''}${fmtNum(twr)}%</span></div>
+                ${bVal != null ? `<div class="pe-tt-row"><span class="pe-tt-label">${escHtml(result.summary.benchmark_symbol || tr('benchmark'))}</span><span style="color:var(--apple-accent-warm);">${bVal > 0 ? '+' : ''}${fmtNum(bVal)}%</span></div>` : ''}
                 ${tradesHtml}
             `;
             tooltip.style.display = 'block';
@@ -891,7 +925,7 @@
         if (!container || !result || !result.periodic) return;
         const rows = result.periodic[_periodicGran] || [];
         if (!rows.length) {
-            container.innerHTML = '<div style="font-size:12px;color:var(--apple-text-tertiary);padding:24px 0;text-align:center;">暂无周期数据</div>';
+            container.innerHTML = `<div style="font-size:12px;color:var(--apple-text-tertiary);padding:24px 0;text-align:center;">${escHtml(tr('noPeriodicData'))}</div>`;
             return;
         }
 
@@ -957,8 +991,8 @@
                 bar.setAttribute('opacity', '1');
                 tt.innerHTML = `
                     <div class="pe-tt-date">${escHtml(r.period)}</div>
-                    <div class="pe-tt-row"><span class="pe-tt-label">当期收益率</span><span class="${pnlClass(r.return_pct)}">${r.return_pct > 0 ? '+' : ''}${fmtNum(r.return_pct)}%</span></div>
-                    <div class="pe-tt-row"><span class="pe-tt-label">当期盈亏</span><span class="${pnlClass(r.pnl)}">${escHtml(fmtMoney(r.pnl, cur, true, 2))}</span></div>
+                    <div class="pe-tt-row"><span class="pe-tt-label">${escHtml(tr('ttPeriodRet'))}</span><span class="${pnlClass(r.return_pct)}">${r.return_pct > 0 ? '+' : ''}${fmtNum(r.return_pct)}%</span></div>
+                    <div class="pe-tt-row"><span class="pe-tt-label">${escHtml(tr('ttPeriodPnl'))}</span><span class="${pnlClass(r.pnl)}">${escHtml(fmtMoney(r.pnl, cur, true, 2))}</span></div>
                 `;
                 tt.style.display = 'block';
                 tt.style.right = '10px';
@@ -980,13 +1014,14 @@
         if (allocWrap) {
             const items = (result.allocation && result.allocation[_allocDim]) || [];
             if (!items.length) {
-                allocWrap.innerHTML = '<div style="font-size:12px;color:var(--apple-text-tertiary);">当前无持仓（已全部清仓）</div>';
+                allocWrap.innerHTML = `<div style="font-size:12px;color:var(--apple-text-tertiary);">${escHtml(tr('allClosedEmpty'))}</div>`;
             } else {
-                const segs = items.map((it, i) =>
-                    `<div class="pe-alloc-seg" style="width:${it.weight_pct}%;background:${ALLOC_COLORS[i % ALLOC_COLORS.length]};" title="${escHtml(TYPE_LABELS[it.key] || it.key)} ${fmtNum(it.weight_pct, 1)}%"></div>`
-                ).join('');
+                const segs = items.map((it, i) => {
+                    const label = _allocDim === 'by_market' ? typeLabel(it.key) : it.key;
+                    return `<div class="pe-alloc-seg" style="width:${it.weight_pct}%;background:${ALLOC_COLORS[i % ALLOC_COLORS.length]};" title="${escHtml(label)} ${fmtNum(it.weight_pct, 1)}%"></div>`;
+                }).join('');
                 const legends = items.map((it, i) => {
-                    const label = _allocDim === 'by_market' ? (TYPE_LABELS[it.key] || it.key) : it.key;
+                    const label = _allocDim === 'by_market' ? typeLabel(it.key) : it.key;
                     return `<span class="pe-alloc-item"><span class="pe-alloc-swatch" style="background:${ALLOC_COLORS[i % ALLOC_COLORS.length]};"></span><strong>${escHtml(label)}</strong> ${fmtNum(it.weight_pct, 1)}%${_privacyMode ? '' : ` (${fmtNum(it.value, 0)} ${escHtml(cur)})`}</span>`;
                 }).join('');
                 allocWrap.innerHTML = `<div class="pe-alloc-bar">${segs}</div><div class="pe-alloc-legend">${legends}</div>`;
@@ -997,8 +1032,8 @@
             const p = result.summary.price_pnl || 0;
             const f = result.summary.fx_pnl || 0;
             fxPill.innerHTML = _privacyMode
-                ? '金额已脱敏'
-                : `标的 <span class="${pnlClass(p)}">${p >= 0 ? '+' : ''}${fmtNum(p, 0)}</span> · 汇率 <span class="${pnlClass(f)}">${f >= 0 ? '+' : ''}${fmtNum(f, 0)}</span> ${escHtml(cur)}`;
+                ? escHtml(tr('privacyMasked'))
+                : `${escHtml(tr('colPricePnl'))} <span class="${pnlClass(p)}">${p >= 0 ? '+' : ''}${fmtNum(p, 0)}</span> · ${escHtml(tr('colFxPnl'))} <span class="${pnlClass(f)}">${f >= 0 ? '+' : ''}${fmtNum(f, 0)}</span> ${escHtml(cur)}`;
         }
 
         if (contribWrap) {
@@ -1029,8 +1064,8 @@
         const closedCount = holdings.length - activeCount;
         if (countEl) {
             countEl.textContent = closedCount > 0
-                ? `持仓 ${activeCount} 只 · 已清仓 ${closedCount} 只`
-                : `共 ${holdings.length} 只标的`;
+                ? tr('holdingsCountMixed', { active: activeCount, closed: closedCount })
+                : tr('holdingsCountActive', { n: holdings.length });
         }
 
         tbody.innerHTML = holdings.map((h) => {
@@ -1042,12 +1077,12 @@
             const nameSub = h.name && h.name !== h.symbol
                 ? `<div style="font-size:11px;color:var(--apple-text-tertiary);">${escHtml(h.name)}</div>`
                 : '';
-            const closedBadge = h.is_closed ? '<span class="pe-badge-closed">已清仓</span>' : '';
+            const closedBadge = h.is_closed ? `<span class="pe-badge-closed">${escHtml(tr('closedBadge'))}</span>` : '';
 
             return `
                 <tr>
                     <td><strong>${escHtml(h.symbol)}</strong>${closedBadge}${nameSub}</td>
-                    <td>${escHtml(TYPE_LABELS[h.asset_type] || h.asset_type)}</td>
+                    <td>${escHtml(typeLabel(h.asset_type))}</td>
                     <td>
                         <div class="pe-weight-cell">
                             <div class="pe-weight-track"><div class="pe-weight-fill" style="width:${Math.min(100, Math.max(0, h.weight_pct || 0))}%;"></div></div>
@@ -1071,22 +1106,22 @@
         const tbody = document.getElementById('peLedgerBody');
         const countEl = document.getElementById('peTradesCount');
         if (!tbody) return;
-        if (countEl) countEl.textContent = `共 ${trades.length} 笔`;
+        if (countEl) countEl.textContent = tr('ledgerCount', { n: trades.length });
 
         const srcLabel = (src) => {
-            if (src === 'custom') return '自定义';
-            if (src === 'auto_close') return '到期收盘价';
-            return '收盘价';
+            if (src === 'custom') return tr('srcCustom');
+            if (src === 'auto_close') return tr('srcAutoClose');
+            return tr('srcClose');
         };
 
         tbody.innerHTML = trades.map((t) => `
             <tr>
                 <td>${escHtml(t.date)}</td>
                 <td><strong>${escHtml(t.symbol)}</strong>${t.name && t.name !== t.symbol ? ` <span style="color:var(--apple-text-tertiary);font-size:11px;">${escHtml(t.name)}</span>` : ''}</td>
-                <td><span class="pe-badge-side ${t.side === 'buy' ? 'is-buy' : 'is-sell'}">${t.side === 'buy' ? '买入' : (t.price_source === 'auto_close' ? '到期结清' : '卖出')}</span></td>
+                <td><span class="pe-badge-side ${t.side === 'buy' ? 'is-buy' : 'is-sell'}">${escHtml(t.side === 'buy' ? tr('sideBuy') : (t.price_source === 'auto_close' ? tr('sideAutoClose') : tr('sideSell')))}</span></td>
                 <td>${_privacyMode ? '***' : fmtNum(t.quantity, 4)}</td>
                 <td>${fmtNum(t.price, 2)} ${escHtml(t.currency)}</td>
-                <td>${srcLabel(t.price_source)}</td>
+                <td>${escHtml(srcLabel(t.price_source))}</td>
                 <td>${fmtNum(t.fx_rate, 4)}</td>
                 <td>${escHtml(fmtMoney(t.amount_base, baseCurrency, false, 2))}</td>
             </tr>
@@ -1095,6 +1130,7 @@
 
     function renderAllResults(data) {
         if (!data) return;
+        renderWarnings(data.warnings || []);
         renderSummary(data.summary);
         renderChart(data);
         renderPeriodicChart(data);
@@ -1105,7 +1141,7 @@
 
     function exportShareCardPng() {
         if (!_lastResult) {
-            showError('请先点击「开始评估」生成结果后再导出战绩图');
+            showError(tr('errNeedEvalForCard'));
             return;
         }
         const s = _lastResult.summary;
@@ -1122,28 +1158,34 @@
         const ctx = canvas.getContext('2d');
         ctx.scale(2, 2);
 
-        // Background
         const bg = ctx.createLinearGradient(0, 0, W, H);
         bg.addColorStop(0, '#0b0c10');
         bg.addColorStop(1, '#16181f');
         ctx.fillStyle = bg;
         ctx.fillRect(0, 0, W, H);
 
-        // Border card
         ctx.strokeStyle = 'rgba(255,255,255,0.12)';
         ctx.lineWidth = 1.5;
         ctx.beginPath();
         ctx.roundRect(28, 28, W - 56, H - 56, 22);
         ctx.stroke();
 
-        // Header
         ctx.fillStyle = '#ffffff';
         ctx.font = '700 28px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
         ctx.fillText(title, 60, 86);
 
         ctx.fillStyle = 'rgba(255,255,255,0.55)';
         ctx.font = '400 15px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-        ctx.fillText(`多资产历史收益评估 · ${s.start_date} ~ ${s.end_date} · ${s.base_currency}${_privacyMode ? ' · 脱敏模式' : ''}`, 60, 114);
+        ctx.fillText(
+            tr('cardSub', {
+                start: s.start_date,
+                end: s.end_date,
+                cur: s.base_currency,
+                privacy: _privacyMode ? tr('cardPrivacyTag') : ''
+            }),
+            60,
+            114
+        );
 
         ctx.fillStyle = '#2997ff';
         ctx.font = '700 18px Georgia, serif';
@@ -1151,16 +1193,15 @@
         ctx.fillText('GlobalAssetHistory', W - 60, 84);
         ctx.textAlign = 'left';
 
-        // Metric boxes
         const retPositive = s.total_return_pct >= 0;
         const metrics = [
-            { label: '总收益率', val: `${s.total_return_pct > 0 ? '+' : ''}${fmtNum(s.total_return_pct)}%`, color: retPositive ? '#30d158' : '#ff453a' },
-            { label: 'TWR 净值收益', val: `${s.twr_return_pct > 0 ? '+' : ''}${fmtNum(s.twr_return_pct)}%`, color: s.twr_return_pct >= 0 ? '#5ac8fa' : '#ff453a' },
-            { label: 'XIRR 年化', val: s.xirr_pct == null ? '--' : `${s.xirr_pct > 0 ? '+' : ''}${fmtNum(s.xirr_pct)}%`, color: (s.xirr_pct || 0) >= 0 ? '#30d158' : '#ff453a' },
-            { label: '最大回撤', val: `${fmtNum(s.max_drawdown_pct)}%`, color: '#ff453a' },
+            { label: tr('sumTotalRet'), val: `${s.total_return_pct > 0 ? '+' : ''}${fmtNum(s.total_return_pct)}%`, color: retPositive ? '#30d158' : '#ff453a' },
+            { label: tr('ttTwr'), val: `${s.twr_return_pct > 0 ? '+' : ''}${fmtNum(s.twr_return_pct)}%`, color: s.twr_return_pct >= 0 ? '#5ac8fa' : '#ff453a' },
+            { label: tr('sumXirr'), val: s.xirr_pct == null ? '--' : `${s.xirr_pct > 0 ? '+' : ''}${fmtNum(s.xirr_pct)}%`, color: (s.xirr_pct || 0) >= 0 ? '#30d158' : '#ff453a' },
+            { label: tr('sumMaxDd'), val: `${fmtNum(s.max_drawdown_pct)}%`, color: '#ff453a' },
             s.benchmark_symbol && s.alpha_pct != null
-                ? { label: `Alpha (vs ${s.benchmark_symbol})`, val: `${s.alpha_pct > 0 ? '+' : ''}${fmtNum(s.alpha_pct)}%`, color: s.alpha_pct >= 0 ? '#ff9f0a' : '#ff453a' }
-                : { label: '总收益', val: fmtMoney(s.total_pnl, s.base_currency, true, 0), color: s.total_pnl >= 0 ? '#30d158' : '#ff453a' }
+                ? { label: tr('sumAlpha', { sym: s.benchmark_symbol }), val: `${s.alpha_pct > 0 ? '+' : ''}${fmtNum(s.alpha_pct)}%`, color: s.alpha_pct >= 0 ? '#ff9f0a' : '#ff453a' }
+                : { label: tr('sumTotalPnl'), val: fmtMoney(s.total_pnl, s.base_currency, true, 0), color: s.total_pnl >= 0 ? '#30d158' : '#ff453a' }
         ];
 
         const boxW = (W - 120 - (metrics.length - 1) * 14) / metrics.length;
@@ -1178,7 +1219,6 @@
             ctx.fillText(m.val, x + 16, 208);
         });
 
-        // Performance Curve (TWR vs Benchmark)
         const cx = 60, cy = 260, cw = W - 120, ch = 270;
         ctx.fillStyle = 'rgba(255,255,255,0.03)';
         ctx.beginPath();
@@ -1197,7 +1237,6 @@
             const xAt = (i) => cx + padX + (i / (twrArr.length - 1)) * (cw - padX * 2);
             const yAt = (v) => cy + ch - padY - ((v - minV) / span) * (ch - padY * 2);
 
-            // Zero line
             ctx.strokeStyle = 'rgba(255,255,255,0.14)';
             ctx.lineWidth = 1;
             ctx.setLineDash([4, 4]);
@@ -1228,14 +1267,16 @@
             ctx.stroke();
         }
 
-        // Top holdings chips at bottom
         ctx.fillStyle = 'rgba(255,255,255,0.55)';
         ctx.font = '600 13px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-        ctx.fillText('核心标的与收益率', 60, 566);
+        ctx.fillText(tr('cardCoreHoldings'), 60, 566);
 
         let hx = 60;
         holdings.slice(0, 6).forEach((h) => {
-            const label = `${h.symbol}  ${h.return_pct > 0 ? '+' : ''}${fmtNum(h.return_pct, 1)}%${h.is_closed ? ' (已清仓)' : ` · 占比${fmtNum(h.weight_pct, 0)}%`}`;
+            const suffix = h.is_closed
+                ? ` (${tr('closedBadge')})`
+                : ` · ${tr('cardWeight', { pct: fmtNum(h.weight_pct, 0) })}`;
+            const label = `${h.symbol}  ${h.return_pct > 0 ? '+' : ''}${fmtNum(h.return_pct, 1)}%${suffix}`;
             ctx.font = '600 13px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
             const tw = ctx.measureText(label).width + 26;
             if (hx + tw > W - 60) return;
@@ -1250,13 +1291,13 @@
 
         ctx.fillStyle = 'rgba(255,255,255,0.38)';
         ctx.font = '400 12px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-        ctx.fillText('仅供参考，不构成投资建议 · Generated by GlobalAssetHistory', 60, H - 50);
+        ctx.fillText(tr('cardFooter'), 60, H - 50);
 
         const a = document.createElement('a');
         a.href = canvas.toDataURL('image/png');
         a.download = `portfolio-card-${s.end_date || 'eval'}.png`;
         a.click();
-        flashStatus(_privacyMode ? '已导出脱敏战绩图' : '已导出高清战绩图');
+        flashStatus(_privacyMode ? tr('statusCardMasked') : tr('statusCardExported'));
     }
 
     async function runEvaluation() {
@@ -1269,12 +1310,12 @@
 
         showError('');
         if (!trades.length) {
-            showError('请至少填写一笔有效交易记录');
+            showError(tr('errEmptyTrades'));
             return;
         }
 
         saveLocalState();
-        if (statusEl) statusEl.textContent = '正在拉取多市场行情、基准与汇率并计算...';
+        if (statusEl) statusEl.textContent = tr('statusEvaluating');
         if (evalBtn) evalBtn.disabled = true;
 
         try {
@@ -1296,7 +1337,7 @@
             upsertSavedPortfolio(data.summary);
         } catch (err) {
             if (statusEl) statusEl.textContent = '';
-            showError(`评估失败：${err.message}`);
+            showError(tr('errEvalFailed', { msg: err.message }));
         } finally {
             if (evalBtn) evalBtn.disabled = false;
         }
@@ -1346,18 +1387,18 @@
         document.getElementById('peSavePresetBtn')?.addEventListener('click', () => {
             const rows = readRawRows().filter((r) => r.symbol);
             if (!rows.length) {
-                showError('请先填写至少一笔交易再保存组合');
+                showError(tr('errNeedTradesToSave'));
                 return;
             }
             showError('');
             upsertSavedPortfolio(_lastResult ? _lastResult.summary : null);
-            flashStatus('组合已保存到浏览器');
+            flashStatus(tr('statusSaved'));
         });
 
         document.getElementById('peShareLinkBtn')?.addEventListener('click', async () => {
             const rows = readRawRows().filter((r) => r.symbol);
             if (!rows.length) {
-                showError('请先填写交易记录再分享');
+                showError(tr('errNeedTradesToShare'));
                 return;
             }
             const encoded = encodeShareState();
@@ -1366,9 +1407,9 @@
             window.history.replaceState(null, '', url.toString());
             try {
                 await navigator.clipboard.writeText(url.toString());
-                flashStatus('已复制分享链接，对方打开即可复现当前组合');
+                flashStatus(tr('statusLinkCopied'));
             } catch (_) {
-                flashStatus('已更新地址栏分享参数，可直接复制链接');
+                flashStatus(tr('statusLinkUpdated'));
             }
         });
 
@@ -1434,7 +1475,7 @@
             try {
                 const parsed = JSON.parse(await file.text());
                 const rows = Array.isArray(parsed) ? parsed : (parsed.trades || parsed.rows || []);
-                if (!rows.length) throw new Error('文件中未找到交易记录');
+                if (!rows.length) throw new Error(tr('errNoTradesInFile'));
                 if (parsed.base_currency) {
                     const curSel = document.getElementById('peBaseCurrency');
                     if (curSel) curSel.value = parsed.base_currency;
@@ -1451,7 +1492,7 @@
                 saveLocalState();
                 showError('');
             } catch (err) {
-                showError(`导入失败：${err.message}`);
+                showError(tr('errImportFailed', { msg: err.message }));
             } finally {
                 importInput.value = '';
             }
@@ -1505,7 +1546,12 @@
 
         document.getElementById('peEvaluateBtn')?.addEventListener('click', runEvaluation);
 
-        // Auto-evaluate when opened via a shared URL parameter
+        window.addEventListener('langchange', () => {
+            populateRows(readRawRows());
+            renderSavedPortfolios();
+            if (_lastResult) renderAllResults(_lastResult);
+        });
+
         if (shared) {
             runEvaluation();
         }
