@@ -42,6 +42,7 @@ from service.price_change.price_change_service import (
     get_crash_chart_data,
     search_asset_symbols,
 )
+from service.price_change.portfolio_eval import evaluate_portfolio_history
 
 logger = logging.getLogger(__name__)
 
@@ -379,6 +380,20 @@ def backtest():
         return jsonify({"error": str(e)}), 400
     except Exception as e:
         logger.exception("Failed to run backtest: %s", e)
+        return jsonify({"error": str(e)}), 500
+
+
+@price_change_bp.route("/portfolio-evaluate", methods=["POST"])
+def portfolio_evaluate():
+    """Evaluate historical returns for a multi-asset portfolio with buy/sell trades."""
+    body = request.get_json(silent=True) or {}
+    try:
+        result = evaluate_portfolio_history(body)
+        return jsonify(result)
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    except Exception as e:
+        logger.exception("Failed to evaluate portfolio: %s", e)
         return jsonify({"error": str(e)}), 500
 
 

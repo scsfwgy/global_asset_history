@@ -407,6 +407,7 @@ INDEXABLE_TOOL_PATHS = {
     "/detail",
     "/stock-compare",
     "/backtest",
+    "/portfolio-eval",
     "/tools/qqq-return-calculator",
     "/crash",
     "/vix",
@@ -441,6 +442,7 @@ TOOL_SEO_KEYS = {
     "/stock-compare": "stockCompare",
     "/download": "download",
     "/backtest": "backtest",
+    "/portfolio-eval": "portfolio-eval",
     "/tools/qqq-return-calculator": "qqqCalculator",
     "/crash": "crash",
     "/etf": "etf",
@@ -462,6 +464,7 @@ TAB_BY_PATH = {
     "/stock-compare": "stock-compare",
     "/download": "download",
     "/backtest": "backtest",
+    "/portfolio-eval": "portfolio-eval",
     "/tools/qqq-return-calculator": "backtest",
     "/crash": "crash",
     "/etf": "etf",
@@ -482,6 +485,7 @@ TAB_I18N_KEYS = {
     "stock-compare": "stockCompare",
     "download": "dataDownload",
     "backtest": "backtest",
+    "portfolio-eval": "portfolio-eval",
     "crash": "crashStats",
     "etf": "etfTracking",
     "qdii-funds": "qdiiFunds",
@@ -518,6 +522,7 @@ TAB_PAGE_SCRIPTS = {
     "stock-compare": {"stock-compare.js"},
     "download": {"data-download.js"},
     "backtest": {"price-change.js", "charts.js", "backtest.js"},
+    "portfolio-eval": {"price-change.js", "charts.js", "portfolio-eval.js"},
     "crash": {"crash-stats.js"},
     "etf": {"etf-market.js"},
     "qdii-funds": {"qdii-funds.js"},
@@ -610,6 +615,7 @@ def _canonical_content_path(base_path: str, filename: str) -> str:
 def _og_image_for_path(base_url: str, page_path: str) -> tuple[str, int, int]:
     if page_path in {
         "/backtest",
+    "/portfolio-eval",
         "/tools/qqq-return-calculator",
         "/crash",
         "/vix",
@@ -2087,6 +2093,7 @@ def tools24_download_qr():
 @app.route("/stock-compare")
 @app.route("/download")
 @app.route("/backtest")
+@app.route("/portfolio-eval")
 @app.route("/crash")
 @app.route("/etf")
 @app.route("/etf/nasdaq100")
@@ -2256,7 +2263,7 @@ def visits_increment():
 # POST /api/track  body: {"type": "tab_view", "tab": "heatmap"}
 #                        {"type": "ad_click", "link": "value-investing"}
 #                        {"type": "settings_click"}
-_VALID_TABS = {"heatmap", "yearly", "detail", "stock-compare", "download", "backtest", "crash",
+_VALID_TABS = {"heatmap", "yearly", "detail", "stock-compare", "download", "backtest", "portfolio-eval", "crash",
                "etf", "qdii-funds", "vix", "exchange-loss", "knowledge", "wishes"}
 
 

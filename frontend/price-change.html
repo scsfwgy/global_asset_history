@@ -232,6 +232,7 @@
             <a class="tab-btn" href="__LANG_PREFIX__/detail" data-tab="detail" data-i18n="tab.returnDetail">股票详情</a>
             <a class="tab-btn" href="__LANG_PREFIX__/stock-compare" data-tab="stock-compare" data-i18n="tab.stockCompare">美股对比</a>
             <a class="tab-btn" href="__LANG_PREFIX__/backtest" data-tab="backtest" data-i18n="tab.backtest">回测</a>
+            <a class="tab-btn" href="__LANG_PREFIX__/portfolio-eval" data-tab="portfolio-eval" data-i18n="tab.portfolioEval">收益评估</a>
             <a class="tab-btn" href="__LANG_PREFIX__/crash" data-tab="crash" data-i18n="tab.crashStats">暴跌统计</a>
             <a class="tab-btn" href="__LANG_PREFIX__/etf" data-tab="etf" data-i18n="tab.etfTracking">标普纳指ETF追踪（场内）</a>
             <a class="tab-btn" href="__LANG_PREFIX__/qdii-funds" data-tab="qdii-funds" data-i18n="tab.qdiiFunds">标普纳指基金追踪（场外）</a>
@@ -1102,6 +1103,139 @@
         </div>
 
         </div><!-- /tab-backtest -->
+
+        <!-- Portfolio Historical Return Evaluation -->
+        <div class="tab-panel" id="tab-portfolio-eval">
+            <div class="pc-error" id="peError"></div>
+            <div id="pcPortfolioEval" class="pc-monthly pe-panel">
+                <div class="pe-top-header">
+                    <div>
+                        <h2 class="pe-title">多资产历史收益评估</h2>
+                        <p class="pe-subtitle">录入美股、港股、A股、数字货币等不定期买卖记录，按当日汇率自动折算，输出总收益、XIRR 年化、最大回撤与交互式走势分析。</p>
+                    </div>
+                    <div class="pe-toolbar-right">
+                        <button type="button" id="peLoadSampleBtn" class="pc-btn pc-btn-sm">填入示例</button>
+                        <button type="button" id="peExportBtn" class="pc-btn pc-btn-sm">导出 JSON</button>
+                        <button type="button" id="peImportBtn" class="pc-btn pc-btn-sm">导入</button>
+                        <input type="file" id="peImportFile" accept="application/json,.json" style="display:none;">
+                        <button type="button" id="peClearBtn" class="pc-btn pc-btn-sm">清空</button>
+                    </div>
+                </div>
+
+                <div class="pc-bt-row pe-global-row">
+                    <span class="pc-bt-label">基准币种</span>
+                    <select id="peBaseCurrency" class="pc-bt-input pe-select-sm">
+                        <option value="CNY" selected>CNY (¥)</option>
+                        <option value="USD">USD ($)</option>
+                        <option value="HKD">HKD (HK$)</option>
+                    </select>
+
+                    <span class="pc-bt-label">组合名称</span>
+                    <input type="text" id="pePortfolioName" class="pc-bt-input pe-name-input" maxlength="40" placeholder="可选，如 核心多资产仓">
+                    <button type="button" id="peSavePresetBtn" class="pc-btn pc-btn-sm">保存组合</button>
+                    <span class="pe-hint-inline">评估后也会自动保存至下方历史组合</span>
+                </div>
+
+                <div class="pe-table-wrap">
+                    <table class="pc-bt-table pe-trades-table" id="peTradesTable">
+                        <thead>
+                            <tr>
+                                <th style="min-width:160px;">标的 (中英文搜索)</th>
+                                <th style="width:124px;">市场</th>
+                                <th style="width:98px;">方向</th>
+                                <th style="width:140px;">买入/卖出日期</th>
+                                <th style="width:144px;">结束日期 (可选)</th>
+                                <th style="min-width:196px;">数量 / 金额 (原币种)</th>
+                                <th style="width:96px;">成交价 (可选)</th>
+                                <th style="width:74px;text-align:right;">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="peTradesBody"></tbody>
+                    </table>
+                </div>
+
+                <div class="pe-actions-bar">
+                    <button type="button" id="peAddRowBtn" class="pc-btn pc-btn-sm">+ 添加一笔交易</button>
+                    <button type="button" id="peEvaluateBtn" class="pc-btn primary" style="padding:7px 18px;">开始评估</button>
+                    <span id="peStatusMsg" class="pe-status"></span>
+                    <span class="pe-autosave-hint">结束日期留空默认一直持有至最新</span>
+                </div>
+
+                <div class="pe-saved-wrap" id="peSavedWrap" style="display:none;">
+                    <div class="pe-saved-header">
+                        <span class="pe-saved-title">已保存的组合 <span class="pc-bt-detail-count" id="peSavedCount"></span></span>
+                        <button type="button" id="peClearHistoryBtn" class="pe-link-btn">清空全部</button>
+                    </div>
+                    <div class="pe-saved-list" id="peSavedList"></div>
+                </div>
+
+                <div id="peResultsSection" class="pe-results" style="display:none;">
+                    <div class="pc-bt-summary pe-summary-grid" id="peSummaryCards"></div>
+
+                    <div class="pe-chart-section">
+                        <div class="pe-chart-header">
+                            <div class="transfer-tabs" id="peChartModeTabs" role="tablist">
+                                <button type="button" class="transfer-tab active" data-pe-chart="value" role="tab" aria-selected="true">总资产 vs 净投入</button>
+                                <button type="button" class="transfer-tab" data-pe-chart="pnl" role="tab" aria-selected="false">累计收益额</button>
+                                <button type="button" class="transfer-tab" data-pe-chart="return" role="tab" aria-selected="false">收益率曲线</button>
+                            </div>
+                            <div id="peChartLegend" class="pe-chart-legend"></div>
+                        </div>
+                        <div id="peChartContainer" class="pe-chart-wrap"></div>
+                    </div>
+
+                    <div class="pe-holdings-section">
+                        <div class="pc-bt-detail-header">
+                            <span class="pc-bt-detail-title">各资产收益详情</span>
+                            <span class="pc-bt-detail-count" id="peHoldingsCount"></span>
+                        </div>
+                        <div class="pe-table-wrap">
+                            <table class="pc-bt-table">
+                                <thead>
+                                    <tr>
+                                        <th>标的</th>
+                                        <th>市场</th>
+                                        <th>当前占比</th>
+                                        <th>当前持仓</th>
+                                        <th>最新价</th>
+                                        <th>当前市值</th>
+                                        <th>已实现盈亏</th>
+                                        <th>持仓浮盈</th>
+                                        <th>总收益</th>
+                                        <th>收益率</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="peHoldingsBody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <details class="pe-ledger-details" id="peLedgerDetails">
+                        <summary class="pe-ledger-summary">
+                            <span>查看成交明细与匹配汇率</span>
+                            <span class="pc-bt-detail-count" id="peTradesCount"></span>
+                        </summary>
+                        <div class="pe-table-wrap">
+                            <table class="pc-bt-table">
+                                <thead>
+                                    <tr>
+                                        <th>日期</th>
+                                        <th>标的</th>
+                                        <th>方向</th>
+                                        <th>数量</th>
+                                        <th>成交价 (原币种)</th>
+                                        <th>来源</th>
+                                        <th>当日汇率</th>
+                                        <th>折算金额</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="peLedgerBody"></tbody>
+                            </table>
+                        </div>
+                    </details>
+                </div>
+            </div>
+        </div><!-- /tab-portfolio-eval -->
 
         <!-- Crash Statistics -->
         <div class="tab-panel" id="tab-crash">
@@ -4350,6 +4484,7 @@
     <script src="/js/charts.js"></script>
     <script src="/js/drilldown.js"></script>
     <script src="/js/backtest.js"></script>
+    <script src="/js/portfolio-eval.js"></script>
     <script src="/js/crash-stats.js"></script>
     <script src="/js/etf-market.js"></script>
     <script src="/js/qdii-funds.js"></script>

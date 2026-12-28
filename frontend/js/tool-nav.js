@@ -7,6 +7,7 @@ document.addEventListener("DOMContentLoaded", () => {
     yearly:"M3 5h18v16H3zM7 3v4m10-4v4M3 10h18M7 14h2m4 0h2m-8 3h2",
     detail:"M3 20h18M6 16V9m6 7V4m6 12v-5",
     backtest:"M3 17l6-6 4 4 8-10m-7 0h7v7",
+    "portfolio-eval":"M4 19h16M4 15l4-4 4 3 6-7",
     "stock-compare":"M3 7h18l-4-4M21 17H3l4 4",
     funds:"M2 8l10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5",
     signals:"M2 12h5l3-8 4 16 3-8h5",
@@ -14,7 +15,7 @@ document.addEventListener("DOMContentLoaded", () => {
     search:"M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0m-2 5 6 6"
   };
   const icon = key => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[key]}"/></svg>`;
-  const primary = ["heatmap","yearly","detail","backtest","stock-compare"];
+  const primary = ["heatmap","yearly","detail","backtest","portfolio-eval","stock-compare"];
   const groups = {funds:["etf","qdii-funds"], signals:["vix","crash","exchange-loss"], more:["download","knowledge","wishes"]};
   const current = bar?.querySelector(".active")?.dataset.tab || "etf";
   const links = {};

@@ -19,6 +19,7 @@
                 '/stock-compare': 'stock-compare',
                 '/download': 'download',
                 '/backtest': 'backtest',
+                '/portfolio-eval': 'portfolio-eval',
                 '/tools/qqq-return-calculator': 'backtest',
                 '/crash': 'crash',
                 '/etf': 'etf',
@@ -59,6 +60,7 @@
                 'stock-compare': '/stock-compare',
                 'download': '/download',
                 'backtest': '/backtest',
+                'portfolio-eval': '/portfolio-eval',
                 'crash': '/crash',
                 'etf': '/etf',
                 'qdii-funds': '/qdii-funds',
@@ -223,6 +225,11 @@
                     titleKey: 'seo.backtestTitle',
                     descKey: 'seo.backtestDescription',
                     canonical: '/backtest'
+                },
+                'portfolio-eval': {
+                    titleKey: 'seo.portfolioEvalTitle',
+                    descKey: 'seo.portfolioEvalDescription',
+                    canonical: '/portfolio-eval'
                 },
                 'crash': {
                     titleKey: 'seo.crashTitle',
